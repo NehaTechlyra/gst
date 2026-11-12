@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+  <h2>Company Locations</h2>
+  <form method="post" action="{% if editing %}{% url 'location_edit' company_code=request.company_code pk=editing.pk %}{% else %}{% url 'location_add' company_code=request.company_code %}{% endif %}" class="card card-body mb-4">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-primary" type="submit">{% if editing %}Save changes{% else %}Add location{% endif %}</button>
+  </form>
+  <table class="table table-striped">
+    <thead><tr><th>Name</th><th>Code</th><th>Type</th><th>City</th><th>Active</th><th></th></tr></thead>
+    <tbody>{% for location in locations %}
+      <tr><td>{{ location.name }}</td><td>{{ location.code }}</td><td>{{ location.location_type }}</td><td>{{ location.city }}</td><td>{{ location.status|yesno:"Yes,No" }}</td><td><a href="{% url 'location_edit' company_code=request.company_code pk=location.pk %}">Edit</a></td></tr>
+    {% empty %}<tr><td colspan="6">No locations have been added.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

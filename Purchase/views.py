@@ -3890,7 +3890,7 @@ def generate_order_number():
     prefix = prefix_obj.prefix if prefix_obj else "PO"
 
     # Fetch all order_numbers
-    all_orders = PurchaseOrder.objects.values_list('order_number', flat=True)
+    all_orders = PurchaseOrder._base_manager.values_list('order_number', flat=True)
 
     max_number = 0
     pattern = re.compile(r'(\d+)')  # Extract digits anywhere in the string
@@ -3910,7 +3910,7 @@ def generate_bill_number():
     prefix = prefix_obj.prefix if prefix_obj else "BN"
 
     # Fetch all order_numbers
-    all_bills = Bill.objects.values_list('bill_number', flat=True)
+    all_bills = Bill._base_manager.values_list('bill_number', flat=True)
 
     max_number = 0
     pattern = re.compile(r'(\d+)')  # Extract digits anywhere in the string
@@ -5306,7 +5306,7 @@ def bill_edit(request, pk):
 
                 try:
                     if old_journal_entry:
-                        last = JournalEntry.objects.using(company_db).order_by('-id').first()
+                        last = JournalEntry._base_manager.using(company_db).order_by('-id').first()
                         if last and last.entry_number and last.entry_number.startswith('JV-'):
                             try:
                                 last_num = int(last.entry_number.split('-')[1])
@@ -5315,7 +5315,7 @@ def bill_edit(request, pk):
                         else:
                             last_num = 0
                         next_num = last_num + 1
-                        while JournalEntry.objects.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
+                        while JournalEntry._base_manager.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
                             next_num += 1
 
                         reversal_entry = JournalEntry.objects.using(company_db).create(
@@ -5855,7 +5855,7 @@ def bill_duplicate(request, pk):
         with transaction.atomic():
             # Step 1: Create reversal for old journal entry
             if old_journal_entry:
-                last = JournalEntry.objects.using(company_db).order_by('-id').first()
+                last = JournalEntry._base_manager.using(company_db).order_by('-id').first()
                 if last and last.entry_number and last.entry_number.startswith('JV-'):
                     try:
                         last_num = int(last.entry_number.split('-')[1])
@@ -5864,7 +5864,7 @@ def bill_duplicate(request, pk):
                 else:
                     last_num = 0
                 next_num = last_num + 1
-                while JournalEntry.objects.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
+                while JournalEntry._base_manager.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
                     next_num += 1
                 reversal_entry_number = f"JV-{str(next_num).zfill(5)}"
                 
@@ -6844,7 +6844,7 @@ def post_bill_payment_journal_entry(payment, request_user):
             vendor_name = f"{payment.vendor.first_name or ''} {payment.vendor.last_name or ''}".strip() or "Vendor"
         
         # Generate next JV number
-        last = JournalEntry.objects.using(company_db).order_by('-id').first()
+        last = JournalEntry._base_manager.using(company_db).order_by('-id').first()
         if last and last.entry_number and last.entry_number.startswith('JV-'):
             try:
                 last_num = int(last.entry_number.split('-')[1])
@@ -6853,7 +6853,7 @@ def post_bill_payment_journal_entry(payment, request_user):
         else:
             last_num = 0
         next_num = last_num + 1
-        while JournalEntry.objects.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
+        while JournalEntry._base_manager.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
             next_num += 1
         entry_number = f"JV-{str(next_num).zfill(5)}"
         
@@ -8756,7 +8756,7 @@ def update_payment(request, payment_id):
             orig_journal = JournalEntry.objects.filter(reference=f"Payment #{payment.payment_number}").order_by('-id').first()
             if orig_journal:
                 # generate next JV number
-                last = JournalEntry.objects.order_by('-id').first()
+                last = JournalEntry._base_manager.order_by('-id').first()
                 if last and last.entry_number and last.entry_number.startswith('JV-'):
                     try:
                         last_num = int(last.entry_number.split('-')[1])
@@ -9175,7 +9175,7 @@ def post_bill_to_journal(bill, user=None):
                         tax_totals[taxtype] = tax_totals.get(taxtype, Decimal(0)) + tax_amount
         
         # Generate Journal Entry Number
-        last = JournalEntry.objects.using(company_db).order_by('-id').first()
+        last = JournalEntry._base_manager.using(company_db).order_by('-id').first()
         if last and last.entry_number and last.entry_number.startswith('JV-'):
             try:
                 last_num = int(last.entry_number.split('-')[1])
@@ -9184,7 +9184,7 @@ def post_bill_to_journal(bill, user=None):
         else:
             last_num = 0
         next_num = last_num + 1
-        while JournalEntry.objects.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
+        while JournalEntry._base_manager.using(company_db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
             next_num += 1
         entry_number = f"JV-{str(next_num).zfill(5)}"
         
@@ -9426,7 +9426,7 @@ def reverse_purchase_bill_journal_for_return(purchase_return, user=None, company
         
         # Helper function to get next journal entry number
         def _next_jv():
-            last = JournalEntry.objects.using(company_db).order_by('-id').first()
+            last = JournalEntry._base_manager.using(company_db).order_by('-id').first()
             if last and last.entry_number and last.entry_number.startswith('JV-'):
                 try:
                     last_num = int(last.entry_number.split('-')[1])

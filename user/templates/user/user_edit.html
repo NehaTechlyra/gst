@@ -22,13 +22,18 @@
     <div class="row">
         {% for field in form %}
             <div class="col-md-4 mb-3">
-                <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %}<span class="required-asterisk">*</span>{% endif %}</label>
                 {% if field.name == 'usr_mail' %}
+                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %}<span class="required-asterisk">*</span>{% endif %}</label>
                     {{ field|add_class:"form-control"|attr:"type:email"|attr:"autocomplete:email"|attr:"title:Please enter a valid email address" }}
                 {% elif field.name == 'usr_phn' %}
+                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %}<span class="required-asterisk">*</span>{% endif %}</label>
                     {{ field|add_class:"form-control"|attr:"pattern:[0-9]+"|attr:"inputmode:numeric"|attr:"title:Phone number should only contain digits" }}
                 {% else %}
+                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %}<span class="required-asterisk">*</span>{% endif %}</label>
                     {{ field|add_class:"form-control" }}
+                {% endif %}
+                {% if field.name == 'location' and request.is_company_owner %}
+                    <div class="form-text">Choose All to give this user access across every company location. Their role still controls available actions.</div>
                 {% endif %}
                 {% for error in field.errors %}
                     <div class="text-danger small">{{ error }}</div>
@@ -193,5 +198,19 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
     }, true); // Use capture phase for better event handling
+
+    $(function() {
+        const locationSelect = $('select[name="location"]');
+        if (locationSelect.length && !locationSelect.hasClass('select2-hidden-accessible')) {
+            locationSelect.select2({
+                placeholder: 'Search location...',
+                allowClear: true,
+                width: '100%'
+            });
+            locationSelect.on('select2:open', function() {
+                $('.select2-container--open .select2-search__field').trigger('focus');
+            });
+        }
+    });
 </script>
 {% endblock %}

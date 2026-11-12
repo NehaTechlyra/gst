@@ -181,21 +181,54 @@ def has_permission(user, module_name, permission_type):
         from user.models import User, RolePermission
         
         # ✅ CRITICAL FIX: First get company info from master DB
-        master_user = User.objects.using('default').select_related(
-            'usr_roleid__company'
-        ).filter(usr_name=user.username).first()
+        from Lyraerp.utils.thread_locals import get_current_db, get_current_request
+        company_db = get_current_db()
+        if not company_db or company_db == 'default':
+            try:
+                current_request = get_current_request()
+                if current_request:
+                    company_db = (
+                        getattr(current_request, 'company_db', None)
+                        or current_request.session.get('company_db')
+                        or 'default'
+                    )
+            except Exception:
+                company_db = 'default'
+
+        master_user = None
+        if not company_db or company_db == 'default':
+            master_user = User._base_manager.using('default').select_related(
+                'company', 'usr_roleid__company'
+            ).filter(usr_name=user.username).first()
         
-        if not master_user or not master_user.usr_roleid:
-            logger.warning(f"has_permission: No custom user or role found for {user.username} in master DB")
-            return False
-        
-        company = master_user.usr_roleid.company
-        
-        if not company or not company.db_name:
-            logger.warning(f"has_permission: No company or db_name for user {user.username}")
-            return False
-        
-        company_db = company.db_name
+        if company_db and company_db != 'default':
+            custom_user = User._base_manager.using(company_db).select_related(
+                'usr_roleid'
+            ).filter(usr_name=user.username).first()
+            if not custom_user or not custom_user.usr_roleid:
+                logger.warning(
+                    "has_permission: No custom user or role found for %s in active company DB %s",
+                    user.username, company_db,
+                )
+                return False
+        else:
+            if not master_user:
+                logger.warning("has_permission: No custom user found for %s in master DB", user.username)
+                return False
+
+            company = master_user.company or (
+                master_user.usr_roleid.company if master_user.usr_roleid else None
+            )
+            if not company or not company.db_name:
+                logger.warning("has_permission: No company or db_name for user %s", user.username)
+                return False
+            company_db = company.db_name
+            custom_user = User._base_manager.using(company_db).select_related(
+                'usr_roleid'
+            ).filter(usr_name=user.username).first()
+            if not custom_user or not custom_user.usr_roleid:
+                logger.warning("has_permission: No user or role found in %s for %s", company_db, user.username)
+                return False
         
         # [OK] NEW: Trial users get full access to all modules and permissions
         # if getattr(company, 'trial_active', False):
@@ -204,14 +237,6 @@ def has_permission(user, module_name, permission_type):
         
         # ✅ CRITICAL FIX: Now get the user and role FROM THE COMPANY DATABASE
         # The role ID in company DB may differ from master DB!
-        custom_user = User.objects.using(company_db).select_related(
-            'usr_roleid'
-        ).filter(usr_name=user.username).first()
-        
-        if not custom_user or not custom_user.usr_roleid:
-            logger.warning(f"has_permission: No user or role found in {company_db} for {user.username}")
-            return False
-        
         role = custom_user.usr_roleid  # This is the role from company DB with correct ID
         
         logger.debug(f"has_permission: Checking {user.username} (role ID {role.id} in {company_db}) for {module_name}.{permission_type}")

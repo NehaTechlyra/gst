@@ -3,9 +3,17 @@ from .models import User
 from .models import Role
 from django.contrib.auth.hashers import make_password
 from HR.models import Employee
+from company_settings.models import Location
+from Lyraerp.utils.thread_locals import (
+    get_current_location, is_company_owner, is_location_scope_active,
+)
 import re
 
 class userForm(forms.ModelForm):
+    location = forms.ChoiceField(
+        choices=(), required=True, label="Assigned Location",
+        widget=forms.Select(attrs={'class': 'form-control select2'}),
+    )
     confirm_pwd = forms.CharField(  # Added missing confirm_pwd field
         label="Confirm Password",
         widget=forms.PasswordInput(attrs={'class': 'form-control'}),
@@ -24,7 +32,10 @@ class userForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['usr_name', 'usr_pwd', 'usr_fname', 'usr_mail', 'usr_phn', 'usr_rmrks', 'usr_roleid']
+        fields = [
+            'usr_name', 'usr_pwd', 'usr_fname', 'usr_mail', 'usr_phn',
+            'usr_rmrks', 'usr_roleid', 'location',
+        ]
         labels = {
             'usr_name': 'User Name',
             'usr_pwd': 'Password',
@@ -40,8 +51,24 @@ class userForm(forms.ModelForm):
         }
     def __init__(self, *args, **kwargs):
         db_alias = kwargs.pop('db_alias', 'default')
+        allow_all_locations = kwargs.pop('allow_all_locations', False)
         super().__init__(*args, **kwargs)
+        self.allow_all_locations = allow_all_locations
         self.fields['usr_roleid'].queryset = Role.objects.using(db_alias).all()
+        location_qs = Location.objects.using(db_alias).filter(status=True)
+        if is_location_scope_active() and not is_company_owner():
+            location_qs = location_qs.filter(pk=get_current_location())
+        location_choices = [('', 'Select a location')]
+        if allow_all_locations:
+            location_choices.append(('all', 'All'))
+        location_choices.extend(
+            (str(location.pk), location.name) for location in location_qs
+        )
+        self.fields['location'].choices = location_choices
+        if allow_all_locations and self.instance and self.instance.can_access_all_locations:
+            self.fields['location'].initial = 'all'
+        elif self.instance and self.instance.assigned_location_id:
+            self.fields['location'].initial = str(self.instance.assigned_location_id)
         self.fields['usr_fname'].queryset = Employee.objects.using(db_alias).all()
         self.fields['usr_roleid'].empty_label = "Select a role"
         self.fields['usr_fname'].empty_label = "Select employee"
@@ -49,6 +76,8 @@ class userForm(forms.ModelForm):
         for name, field in self.fields.items():
             # Skip fields that already set password widget or select2 class
             widget = field.widget
+            if isinstance(widget, forms.CheckboxInput):
+                continue
             existing_classes = widget.attrs.get('class', '')
             if 'form-control' not in existing_classes:
                 widget.attrs['class'] = (existing_classes + ' form-control').strip()
@@ -59,6 +88,8 @@ class userForm(forms.ModelForm):
         confirm_pwd = cleaned_data.get('confirm_pwd')
         if pwd and confirm_pwd and pwd != confirm_pwd:
             self.add_error('confirm_pwd', "Passwords do not match!")
+        if not cleaned_data.get('location'):
+            self.add_error('location', 'Select a location.')
         return cleaned_data
     def clean_usr_phn(self):
         phone = self.cleaned_data.get('usr_phn', '')
@@ -77,6 +108,17 @@ class userForm(forms.ModelForm):
 
     def save(self, commit=True):
         instance = super().save(commit=False)
+        selected_location = self.cleaned_data.get('location')
+        was_all_locations = bool(instance.can_access_all_locations)
+        selecting_all = self.allow_all_locations and selected_location == 'all'
+        instance.can_access_all_locations = selecting_all
+        if selecting_all:
+            if not was_all_locations:
+                instance.assigned_location_id = None
+        elif selected_location:
+            instance.assigned_location_id = int(selected_location)
+        else:
+            instance.assigned_location_id = None
         # Hash the password only if it's new or has changed
         if self.cleaned_data.get('usr_pwd'):
             instance.usr_pwd = make_password(self.cleaned_data['usr_pwd'])
@@ -86,10 +128,17 @@ class userForm(forms.ModelForm):
         return instance
 
 class userEditForm(forms.ModelForm):
+    location = forms.ChoiceField(
+        choices=(), required=True, label="Assigned Location",
+        widget=forms.Select(attrs={'class': 'form-control select2'}),
+    )
     class Meta:
         model = User
         # Include all fields except 'usr_pwd' as password changes handled separately
-        fields = ['usr_name', 'usr_fname', 'usr_mail', 'usr_phn', 'usr_rmrks', 'usr_roleid']
+        fields = [
+            'usr_name', 'usr_fname', 'usr_mail', 'usr_phn', 'usr_rmrks',
+            'usr_roleid', 'location',
+        ]
         labels = {
             'usr_name': 'User Name',
             'usr_fname': 'Full Name',
@@ -103,16 +152,57 @@ class userEditForm(forms.ModelForm):
         }
     def __init__(self, *args, **kwargs):
         db_alias = kwargs.pop('db_alias', 'default')
+        allow_all_locations = kwargs.pop('allow_all_locations', False)
         super().__init__(*args, **kwargs)
+        self.allow_all_locations = allow_all_locations
         self.fields['usr_roleid'].queryset = Role.objects.using(db_alias).all()
+        location_qs = Location.objects.using(db_alias).filter(status=True)
+        if is_location_scope_active() and not is_company_owner():
+            location_qs = location_qs.filter(pk=get_current_location())
+        location_choices = [('', 'Select a location')]
+        if allow_all_locations:
+            location_choices.append(('all', 'All'))
+        location_choices.extend(
+            (str(location.pk), location.name) for location in location_qs
+        )
+        self.fields['location'].choices = location_choices
+        if allow_all_locations and self.instance and self.instance.can_access_all_locations:
+            self.fields['location'].initial = 'all'
+        elif self.instance and self.instance.assigned_location_id:
+            self.fields['location'].initial = str(self.instance.assigned_location_id)
         self.fields['usr_fname'].queryset = Employee.objects.using(db_alias).all()
         self.fields['usr_roleid'].empty_label = "Select a role"
         # Add form-control class to all widgets so templates don't need widget_tweaks
         for name, field in self.fields.items():
             widget = field.widget
+            if isinstance(widget, forms.CheckboxInput):
+                continue
             existing_classes = widget.attrs.get('class', '')
             if 'form-control' not in existing_classes:
                 widget.attrs['class'] = (existing_classes + ' form-control').strip()
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        selected_location = self.cleaned_data.get('location')
+        was_all_locations = bool(instance.can_access_all_locations)
+        selecting_all = self.allow_all_locations and selected_location == 'all'
+        instance.can_access_all_locations = selecting_all
+        if selecting_all:
+            if not was_all_locations:
+                instance.assigned_location_id = None
+        elif selected_location:
+            instance.assigned_location_id = int(selected_location)
+        else:
+            instance.assigned_location_id = None
+        if commit:
+            instance.save()
+        return instance
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not cleaned_data.get('location'):
+            self.add_error('location', 'Select a location.')
+        return cleaned_data
 
 class PasswordUpdateForm(forms.Form):
     usr_pwd = forms.CharField(

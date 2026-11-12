@@ -8,69 +8,94 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 
+
 def generate_db_name(company_name, company_id, company_code=None):
     """
-    Generate a tenant database name that is unique across master databases.
+    Generate a unique V2 tenant database name.
 
-    The database name uses a compact company code without the year,
-    e.g. erp_abck7m2. Names are capped at 15 characters.
+    V2 databases use the lyra_v2_ prefix to remain isolated
+    from V1 tenant databases.
+    MySQL supports database names up to 64 characters.
     """
-    max_db_name_length = 15
-    prefix = "erp_"
+    max_db_name_length = 64
+    prefix = "lyra_v2_"
     max_identifier_length = max_db_name_length - len(prefix)
 
     if company_code:
         code_parts = re.findall(r"[A-Za-z0-9]+", str(company_code))
-        code_parts = [part for part in code_parts if not re.fullmatch(r"(19|20)\d{2}", part)]
+        code_parts = [
+            part for part in code_parts
+            if not re.fullmatch(r"(19|20)\d{2}", part)
+        ]
 
         company_part = (code_parts[0] if code_parts else company_name) or "company"
-        clean_company = re.sub(r"[^a-z0-9]", "", str(company_part).lower())[:5]
+        clean_company = re.sub(
+            r"[^a-z0-9]", "", str(company_part).lower()
+        )[:20]
+
         clean_suffix = "".join(
             re.sub(r"[^a-z0-9]", "", str(part).lower())
             for part in code_parts[1:]
         )
         clean_name = f"{clean_company}{clean_suffix}" or "company"
     else:
-        clean_name = re.sub(r"[^a-z0-9]", "", str(company_name).lower())[:5] or "company"
+        clean_name = (
+            re.sub(r"[^a-z0-9]", "", str(company_name).lower())[:20]
+            or "company"
+        )
 
     clean_name = clean_name[:max_identifier_length]
     alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 
     def build_name(identifier, suffix=None):
         if suffix:
-            suffix = re.sub(r"[^a-z0-9]", "", str(suffix).lower()) or "x"
-            suffix = suffix[: max_db_name_length - len(prefix) - 2]
-            available = max_db_name_length - len(prefix) - len(suffix) - 1
+            suffix = re.sub(
+                r"[^a-z0-9]", "", str(suffix).lower()
+            ) or "x"
+
+            available = max_identifier_length - len(suffix) - 1
             identifier = identifier[:max(1, available)]
+
             return f"{prefix}{identifier}_{suffix}"
+
         return f"{prefix}{identifier[:max_identifier_length]}"
 
-    base_name = build_name(clean_name)
-    candidates = [base_name, build_name(clean_name, company_id)]
+    candidates = [
+        build_name(clean_name),
+        build_name(clean_name, company_id),
+    ]
 
     for candidate in candidates:
         with connections["default"].cursor() as cursor:
             cursor.execute(
-                "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = %s",
+                """
+                SELECT SCHEMA_NAME
+                FROM INFORMATION_SCHEMA.SCHEMATA
+                WHERE SCHEMA_NAME = %s
+                """,
                 [candidate],
             )
             if not cursor.fetchone():
                 return candidate
 
     for _ in range(50):
-        suffix = "".join(secrets.choice(alphabet) for _ in range(4))
-        db_name = build_name(clean_name, suffix)
+        suffix = "".join(secrets.choice(alphabet) for _ in range(8))
+        candidate = build_name(clean_name, suffix)
 
         with connections["default"].cursor() as cursor:
             cursor.execute(
-                "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = %s",
-                [db_name],
+                """
+                SELECT SCHEMA_NAME
+                FROM INFORMATION_SCHEMA.SCHEMATA
+                WHERE SCHEMA_NAME = %s
+                """,
+                [candidate],
             )
             if not cursor.fetchone():
-                return db_name
+                return candidate
 
-    fallback = "".join(secrets.choice(alphabet) for _ in range(6))
-    return build_name(clean_name, fallback)
+    raise RuntimeError("Unable to generate a unique V2 tenant database name")
+
 
 def create_physical_database(db_name):
     """Create physical MySQL database"""

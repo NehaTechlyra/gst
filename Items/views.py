@@ -46,6 +46,7 @@ from django.views.decorators.http import require_http_methods
 # Period Locking Integration
 from system_settings.validators import PeriodLockEnforcer
 from django.core.exceptions import PermissionDenied
+from locations.scope import scope_by_creator_location
 
 logger = logging.getLogger(__name__)
 
@@ -1093,9 +1094,9 @@ def items(request):
         "items": items_page,
         "search_query": search_query,
         "filter_qs": filter_qs,
-        "filter_categories": list(Category.objects.filter(status=True).order_by('category_name').values('id', 'category_name')),
-        "filter_subcategories": list(Subcategory.objects.filter(status=True).order_by('subcategory_name').values('id', 'subcategory_name', 'category_id')),
-        "filter_types": list(Type.objects.filter(status=True).order_by('type_name').values('id', 'type_name', 'subcategory_id')),
+        "filter_categories": list(scope_by_creator_location(Category.objects.filter(status=True), request).order_by('category_name').values('id', 'category_name')),
+        "filter_subcategories": list(scope_by_creator_location(Subcategory.objects.filter(status=True), request).order_by('subcategory_name').values('id', 'subcategory_name', 'category_id')),
+        "filter_types": list(scope_by_creator_location(Type.objects.filter(status=True), request).order_by('type_name').values('id', 'type_name', 'subcategory_id')),
         "selected_category": selected_category,
         "selected_subcategory": selected_subcategory,
         "selected_type": selected_type,
@@ -1162,7 +1163,7 @@ def add_item(request):
                 'units': units,
                 'vendors': vendors,
                 'hsn': hsn,
-                'form': ItemForm(),
+                'form': ItemForm(request=request),
                 'warehouses': warehouses,
                 'company_country': company_country,
                 'company_is_india': _is_indian_company_country(company_country),
@@ -1177,7 +1178,7 @@ def add_item(request):
             # Render form page with error modal instead of redirecting
             context = _build_add_item_context(
                 request,
-                ItemForm(),
+                ItemForm(request=request),
                 units,
                 vendors,
                 hsn,
@@ -1192,7 +1193,7 @@ def add_item(request):
         if (company_tax_type or '').strip().upper() in ('NONE',):
             post_data['tax_pref'] = 'non_taxable'
 
-        form = ItemForm(post_data)
+        form = ItemForm(post_data, request=request)
 
         if form.is_valid():
             lookup_error = _validate_item_lookup_selection(post_data)
@@ -1702,7 +1703,7 @@ def item_edit(request, pk):
         if (company_tax_type or '').strip().upper() in ('NONE',):
             post_data['tax_pref'] = 'non_taxable'
 
-        form = ItemForm(post_data, instance=item)
+        form = ItemForm(post_data, instance=item, request=request)
         if form.is_valid():
             lookup_error = _validate_item_lookup_selection(post_data)
             if lookup_error:
@@ -2077,7 +2078,7 @@ def item_edit(request, pk):
         
 
     else:
-        form = ItemForm(instance=item)
+        form = ItemForm(instance=item, request=request)
     item_uoms = Uom.objects.filter(item=item)
     prefilled_uom_data = [
         {
@@ -2338,9 +2339,11 @@ def search_unit(request):
     # Return matching results when a query is provided, otherwise return the
     # first 50 so the dropdown has options to show as soon as it's opened.
     if query:
-        units = Unit.objects.filter(unit_name__icontains=query)[:50]  # Capital Uom here
+        units = scope_by_creator_location(
+            Unit.objects.filter(unit_name__icontains=query), request
+        )[:50]
     else:
-        units = Unit.objects.all()[:5]
+        units = scope_by_creator_location(Unit.objects.all(), request)[:5]
     results = [{"id": h.id, "name": h.unit_name} for h in units]
     return JsonResponse(results, safe=False)
 
@@ -2752,16 +2755,18 @@ def brand_search(request):
     # Return matching results when a query is provided, otherwise return the
     # first 50 so the dropdown has options to show as soon as it's opened.
     if query:
-        brand = Brand.objects.filter(brand_name__icontains=query, status=True)[:50]  # limit results to 50
+        brand = scope_by_creator_location(
+            Brand.objects.filter(brand_name__icontains=query, status=True), request
+        )[:50]
     else:
-        brand = Brand.objects.filter(status=True)[:5]
+        brand = scope_by_creator_location(Brand.objects.filter(status=True), request)[:5]
     results = [{"id": h.id,"name":h.brand_name} for h in brand]
     return JsonResponse(results, safe=False)
 
 
 def category_search(request):
     query = request.GET.get('q', '')
-    categories = Category.objects.filter(status=True)
+    categories = scope_by_creator_location(Category.objects.filter(status=True), request)
     if query:
         categories = categories.filter(category_name__icontains=query)
         limit = 50
@@ -2776,7 +2781,10 @@ def subcategory_search(request):
     category_id = request.GET.get('category_id') or ''
     if not category_id:
         return JsonResponse([], safe=False)
-    subcategories = Subcategory.objects.filter(status=True, category__status=True).select_related('category')
+    subcategories = scope_by_creator_location(
+        Subcategory.objects.filter(status=True, category__status=True).select_related('category'),
+        request,
+    )
     subcategories = subcategories.filter(category_id=category_id)
     if query:
         subcategories = subcategories.filter(subcategory_name__icontains=query)
@@ -2800,7 +2808,9 @@ def item_type_search(request):
     subcategory_id = request.GET.get('subcategory_id') or ''
     if not subcategory_id:
         return JsonResponse([], safe=False)
-    types = Type.objects.filter(status=True).select_related('subcategory')
+    types = scope_by_creator_location(
+        Type.objects.filter(status=True).select_related('subcategory'), request
+    )
     types = types.filter(subcategory_id=subcategory_id)
     if query:
         types = types.filter(type_name__icontains=query)
@@ -2906,7 +2916,9 @@ def tax_group_search(request):
     results = []
     
     # Get TaxGroups (only active groups and active taxes)
-    tax_groups = TaxGroup.objects.filter(status=True).prefetch_related('taxes')
+    tax_groups = scope_by_creator_location(
+        TaxGroup.objects.filter(status=True).prefetch_related('taxes'), request, 'crtd_by'
+    )
     if query:
         tax_groups = tax_groups.filter(group_name__icontains=query)
         limit = 50
@@ -2915,7 +2927,7 @@ def tax_group_search(request):
 
     for t in tax_groups[:limit]:
         # consider only active taxes inside the group for display
-        active_taxes = list(t.taxes.filter(is_active=True))
+        active_taxes = list(scope_by_creator_location(t.taxes.filter(is_active=True), request, 'crtd_by'))
         first_tax = next((tx for tx in active_taxes if tx.country), None)
         if first_tax and first_tax.country:
             results.append({"id": t.id, "text": f"{t.group_name} ({first_tax.country})"})
@@ -2924,7 +2936,7 @@ def tax_group_search(request):
     
     # Also get individual Tax objects only if include_individual=true (for non-India companies)
     if include_individual:
-        individual_taxes = Tax.objects.filter(is_active=True)
+        individual_taxes = scope_by_creator_location(Tax.objects.filter(is_active=True), request, 'crtd_by')
         if query:
             individual_taxes = individual_taxes.filter(
                 Q(taxname__icontains=query) | Q(name__icontains=query)

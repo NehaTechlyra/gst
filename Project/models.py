@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 
 class ProjectCategoryModel(models.Model):
     name = models.CharField(max_length=100)
@@ -9,7 +10,7 @@ class ProjectCategoryModel(models.Model):
         return self.name
 
 
-class ProjectModel(models.Model):
+class ProjectModel(LocationScopedModel):
     name = models.CharField(max_length=100)
     projectdate = models.DateField(auto_now_add=True)
     cat = models.ForeignKey(ProjectCategoryModel, on_delete=models.CASCADE)

@@ -4,7 +4,7 @@ import traceback
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import Coalesce, TruncMonth
 from django.http import HttpResponse
 from django.shortcuts import render
@@ -13,7 +13,10 @@ from django.urls import reverse
 from urllib.parse import urlencode
 from Lyraerp.utils.redirect_utils import redirect_with_company
 
-from Lyraerp.utils.thread_locals import get_current_db
+from Lyraerp.utils.thread_locals import (
+    get_current_db, get_current_location, is_company_owner,
+    is_location_scope_active,
+)
 from .permissions import (
     can_export,
     can_view_finance,
@@ -28,6 +31,42 @@ from .services import build_export_query_string, financial_year_bounds, parse_da
 
 
 logger = logging.getLogger(__name__)
+
+
+def _scope_report_queryset(queryset, location_field='location_id'):
+    """Restrict report data to the active branch when the user has branch scope."""
+    if not is_location_scope_active() or is_company_owner():
+        return queryset
+    location_id = get_current_location()
+    if location_id is None:
+        return queryset.none()
+    return queryset.filter(**{location_field: location_id})
+
+
+def _scope_crm_queryset(queryset, location_lookups):
+    """Scope CRM rows through their assigned branch employee or branch user."""
+    if not is_location_scope_active() or is_company_owner():
+        return queryset
+    location_id = get_current_location()
+    if location_id is None:
+        return queryset.none()
+
+    try:
+        from user.models import User as CompanyUser
+
+        assigned_usernames = CompanyUser._base_manager.using(
+            get_current_db() or 'default'
+        ).filter(assigned_location_id=location_id).values_list('usr_name', flat=True)
+    except Exception:
+        assigned_usernames = ()
+
+    location_filter = Q()
+    for lookup in location_lookups:
+        if lookup.endswith('__username__in'):
+            location_filter |= Q(**{lookup: assigned_usernames})
+        else:
+            location_filter |= Q(**{lookup: location_id})
+    return queryset.filter(location_filter)
 
 @login_required
 def account_ledgers(request, company_code=None):
@@ -80,6 +119,9 @@ def account_ledgers(request, company_code=None):
         journal_lines__journal__date__gte=start_date,
         journal_lines__journal__date__lte=end_date,
     ).distinct().order_by('code', 'name')
+    account_options = _scope_report_queryset(
+        account_options, 'journal_lines__journal__location_id'
+    )
 
     return render(request, 'mis_reports/account_ledgers.html', {
         'company_code': company_code,
@@ -288,8 +330,19 @@ def _build_summary(start_date=None, end_date=None):
     try:
         from crm.models import Lead, Opportunity
 
-        lead_count = safe_date_filter(Lead.objects.all(), 'created_at', start_date, end_date).count()
-        opportunity_count = safe_date_filter(Opportunity.objects.all(), 'created_at', start_date, end_date).count()
+        leads = _scope_crm_queryset(
+            Lead.objects.all(),
+            ('assigned_employee__location_id', 'assigned_to__username__in'),
+        )
+        opportunities = _scope_crm_queryset(
+            Opportunity.objects.all(),
+            (
+                'assigned_employee__location_id', 'assigned_to__username__in',
+                'lead__assigned_employee__location_id', 'lead__assigned_to__username__in',
+            ),
+        )
+        lead_count = safe_date_filter(leads, 'created_at', start_date, end_date).count()
+        opportunity_count = safe_date_filter(opportunities, 'created_at', start_date, end_date).count()
         summary['lead_opportunity_count'] = lead_count + opportunity_count
     except Exception:
         summary['lead_opportunity_count'] = 0
@@ -1133,8 +1186,17 @@ def _build_crm_report(start_date=None, end_date=None):
         from crm.models import Lead, Opportunity, FollowUp, PreSalesInteraction
         from django.db.models import Count
 
-        leads = safe_date_filter(Lead.objects.all(), 'created_at__date', start_date, end_date)
-        opps = safe_date_filter(Opportunity.objects.all(), 'created_at__date', start_date, end_date)
+        leads = safe_date_filter(_scope_crm_queryset(
+            Lead.objects.all(),
+            ('assigned_employee__location_id', 'assigned_to__username__in'),
+        ), 'created_at__date', start_date, end_date)
+        opps = safe_date_filter(_scope_crm_queryset(
+            Opportunity.objects.all(),
+            (
+                'assigned_employee__location_id', 'assigned_to__username__in',
+                'lead__assigned_employee__location_id', 'lead__assigned_to__username__in',
+            ),
+        ), 'created_at__date', start_date, end_date)
 
         report['lead_count'] = leads.count()
         report['opportunity_count'] = opps.count()
@@ -1177,7 +1239,17 @@ def _build_crm_report(start_date=None, end_date=None):
                 'created_at': getattr(opportunity, 'created_at', None),
             })
 
-        followups = FollowUp.objects.all()
+        followups = _scope_crm_queryset(
+            FollowUp.objects.all(),
+            (
+                'assigned_employee__location_id', 'assigned_to__username__in',
+                'lead__assigned_employee__location_id', 'lead__assigned_to__username__in',
+                'opportunity__assigned_employee__location_id',
+                'opportunity__assigned_to__username__in',
+                'opportunity__lead__assigned_employee__location_id',
+                'opportunity__lead__assigned_to__username__in',
+            ),
+        )
         if start_date:
             followups = followups.filter(followup_date__date__gte=start_date)
         if end_date:
@@ -1204,7 +1276,18 @@ def _build_crm_report(start_date=None, end_date=None):
             })
 
         presales_qs = safe_date_filter(
-            PreSalesInteraction.objects.all(),
+            _scope_crm_queryset(
+                PreSalesInteraction.objects.all(),
+                (
+                    'assigned_employee__location_id',
+                    'lead__assigned_employee__location_id',
+                    'lead__assigned_to__username__in',
+                    'opportunity__assigned_employee__location_id',
+                    'opportunity__assigned_to__username__in',
+                    'opportunity__lead__assigned_employee__location_id',
+                    'opportunity__lead__assigned_to__username__in',
+                ),
+            ),
             'created_at__date',
             start_date,
             end_date,
@@ -1229,7 +1312,13 @@ def _build_crm_report(start_date=None, end_date=None):
         # Pipeline value: sum of estimated_deal_value for open opportunities
         open_statuses = ['Open', 'Discussion', 'Quotation Created']
         pipeline_qs = safe_date_filter(
-            Opportunity.objects.filter(status__in=open_statuses),
+            _scope_crm_queryset(
+                Opportunity.objects.filter(status__in=open_statuses),
+                (
+                    'assigned_employee__location_id', 'assigned_to__username__in',
+                    'lead__assigned_employee__location_id', 'lead__assigned_to__username__in',
+                ),
+            ),
             'created_at__date',
             start_date,
             end_date,

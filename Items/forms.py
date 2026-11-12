@@ -5,6 +5,10 @@ from .models import Uom,Uom_name
 from unit.models import Unit
 from Purchase.models import Vendor
 from Tax.models import Tax, TaxGroup
+from brand.models import Brand
+from category.models import Category, Subcategory
+from type.models import Type
+from locations.scope import scope_by_creator_location
 
 from chart_of_accounts.models import ChartOfAccounts
 
@@ -220,7 +224,27 @@ class ItemForm(forms.ModelForm):
         exclude = ['created_by', 'updated_by', 'status']
 
     def __init__(self, *args, **kwargs):
+        request = kwargs.pop('request', None)
         super().__init__(*args, **kwargs)
+
+        if request is not None:
+            scoped_catalogs = {
+                'brand': (Brand, 'created_by'),
+                'category': (Category, 'created_by'),
+                'subcategory': (Subcategory, 'created_by'),
+                'item_type': (Type, 'created_by'),
+                'intra_tax': (TaxGroup, 'crtd_by'),
+                'inter_tax_group': (Tax, 'crtd_by'),
+                'sales_tax': (Tax, 'crtd_by'),
+                'purchase_tax': (Tax, 'crtd_by'),
+            }
+            for field_name, (model, creator_field) in scoped_catalogs.items():
+                if field_name in self.fields:
+                    self.fields[field_name].queryset = scope_by_creator_location(
+                        model.objects.using(getattr(request, 'company_db', 'default')),
+                        request,
+                        creator_field,
+                    )
 
         # Set up the sales_account field with all non-expense accounts (match expense paid_through)
         self.fields['sales_account'].choices = [('', 'Select sales account')] + get_non_expense_account_choices()

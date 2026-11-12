@@ -18,6 +18,7 @@ from decimal import Decimal
 from django.db.models import Q,Sum
 from django.http import HttpResponse
 import csv
+from locations.scope import scope_by_creator_location
 
 def _get_current_company_country(request):
     company_code = get_company_code(request)
@@ -117,6 +118,7 @@ def add_tax(request):
         if form.is_valid():
             tax = form.save(commit=False)
             tax.country = _get_current_company_country(request)
+            tax.crtd_by = request.user
             tax.save()
             messages.success(request, "Tax added successfully.")
             return redirect_with_company('tax_list')
@@ -397,7 +399,7 @@ def tax_master_delete(request, pk):
 def tax_list(request):
     search_query = request.GET.get('q', '')
 
-    taxes = Tax.objects.filter(is_active=True)
+    taxes = scope_by_creator_location(Tax.objects.filter(is_active=True), request, 'crtd_by')
     company = _get_current_company(request)
     company_tax_type = (company.tax_type or '').upper() if company else ''
     if search_query:
@@ -433,7 +435,9 @@ def tax_list(request):
         response["Content-Disposition"] = 'attachment; filename="tax_groups.csv"'
         writer = csv.writer(response)
         writer.writerow(["Group Name", "Taxes"])
-        tax_groups = TaxGroup.objects.prefetch_related('taxes').filter(status=True)
+        tax_groups = scope_by_creator_location(
+            TaxGroup.objects.prefetch_related('taxes').filter(status=True), request, 'crtd_by'
+        )
         if search_query:
             tax_groups = tax_groups.filter(group_name__icontains=search_query)
         for group in tax_groups.order_by("id"):
@@ -454,12 +458,11 @@ def tax_list(request):
     tax_groups = []
     if company_tax_type == 'GST':
         from django.db.models import Sum
-        tax_groups = (
-            TaxGroup.objects
-            .filter(status=True)
-            .prefetch_related('taxes')
-            .order_by('id')
-        )
+        tax_groups = scope_by_creator_location(
+            TaxGroup.objects.filter(status=True).prefetch_related('taxes'),
+            request,
+            'crtd_by',
+        ).order_by('id')
         if search_query:
             tax_groups = tax_groups.filter(group_name__icontains=search_query)
 
@@ -487,7 +490,7 @@ def tax_list(request):
 
 
 def tax_edit(request, pk):
-    tax = get_object_or_404(Tax, pk=pk)
+    tax = get_object_or_404(scope_by_creator_location(Tax.objects.all(), request, 'crtd_by'), pk=pk)
     company = _get_current_company(request)
     company_tax_type = (company.tax_type or '').upper() if company else ''
 
@@ -504,9 +507,13 @@ def tax_edit(request, pk):
 
 @require_POST
 def tax_delete(request, pk):
-    tax = get_object_or_404(Tax, pk=pk, is_active=True)
+    tax = get_object_or_404(
+        scope_by_creator_location(Tax.objects.filter(is_active=True), request, 'crtd_by'), pk=pk
+    )
     # Fix: Use the correct related name for tax groups
-    associated_groups = TaxGroup.objects.filter(taxes=tax)
+    associated_groups = scope_by_creator_location(
+        TaxGroup.objects.filter(taxes=tax), request, 'crtd_by'
+    )
 
     if associated_groups.exists():
         group_names = ", ".join([group.group_name for group in associated_groups])
@@ -537,6 +544,7 @@ def tax_add_modal(request):
         if form.is_valid():
             tax = form.save(commit=False)
             tax.country = _get_current_company_country(request)
+            tax.crtd_by = request.user
             tax.save()
             # Return the formatted tax name like in the expense form
             formatted_name = f"{tax.taxname} - {tax.taxtype} ({tax.rate}%)"
@@ -560,29 +568,52 @@ def tax_add_modal(request):
 def add_taxgrp(request):
     if request.method == 'POST':
         form = TaxGroupForm(request.POST)
+        form.fields['taxes'].queryset = scope_by_creator_location(
+            form.fields['taxes'].queryset, request, 'crtd_by'
+        )
         if form.is_valid():
-            form.save()
+            tax_group = form.save(commit=False)
+            tax_group.crtd_by = request.user
+            tax_group.save()
+            form.save_m2m()
             messages.success(request, "Tax Group added successfully.")
             return redirect_with_company('tax_list')
     else:
         form = TaxGroupForm()
+        form.fields['taxes'].queryset = scope_by_creator_location(
+            form.fields['taxes'].queryset, request, 'crtd_by'
+        )
     return render(request, 'Tax/add_tax_group.html', {'form': form, 'title': 'Add New Tax Group'})
 
 def edit_taxgrp(request, pk):
-    tax_group = get_object_or_404(TaxGroup, pk=pk)
+    tax_group = get_object_or_404(
+        scope_by_creator_location(TaxGroup.objects.all(), request, 'crtd_by'), pk=pk
+    )
     if request.method == 'POST':
         form = TaxGroupForm(request.POST, instance=tax_group)
+        form.fields['taxes'].queryset = scope_by_creator_location(
+            form.fields['taxes'].queryset, request, 'crtd_by'
+        )
         if form.is_valid():
-            form.save()
+            tax_group = form.save(commit=False)
+            if not tax_group.crtd_by_id:
+                tax_group.crtd_by = request.user
+            tax_group.save()
+            form.save_m2m()
             messages.success(request, "Tax Group edited successfully.")
             return redirect_with_company('tax_list')
     else:
         form = TaxGroupForm(instance=tax_group)
+        form.fields['taxes'].queryset = scope_by_creator_location(
+            form.fields['taxes'].queryset, request, 'crtd_by'
+        )
     return render(request, 'Tax/add_tax_group.html', {'form': form, 'title': 'Edit Tax Group'})
 
 @require_POST
 def taxgrp_delete(request, pk):
-    tax_group = get_object_or_404(TaxGroup, pk=pk, status=True)
+    tax_group = get_object_or_404(
+        scope_by_creator_location(TaxGroup.objects.filter(status=True), request, 'crtd_by'), pk=pk
+    )
     tax_group.status = False
     tax_group.save(update_fields=["status"])
     messages.success(request, "Tax Group deleted successfully.")
@@ -591,6 +622,9 @@ def taxgrp_delete(request, pk):
 #to dynamically update taxes in tax group
 def tax_choices_partial(request):
     form = TaxGroupForm()
+    form.fields['taxes'].queryset = scope_by_creator_location(
+        form.fields['taxes'].queryset, request, 'crtd_by'
+    )
     return render(request, 'Tax/tax_choices_partial.html', {'form': form})
 
 
@@ -630,9 +664,15 @@ def get_tax(request):
         results = [{"id": "none", "name": "No Tax", "rate": 0.0, "applicable_on": "Total Amount"}]
     elif company_tax_type == 'GST':
         # Load TaxGroup where taxes have GST
-        groups = TaxGroup.objects.filter(status=True, taxes__tax_type='GST').distinct().prefetch_related('taxes')
+        groups = scope_by_creator_location(
+            TaxGroup.objects.filter(status=True, taxes__tax_type='GST').distinct().prefetch_related('taxes'),
+            request,
+            'crtd_by',
+        )
         for g in groups:
-            taxes_in_group = g.taxes.filter(is_active=True, tax_type='GST')
+            taxes_in_group = scope_by_creator_location(
+                g.taxes.filter(is_active=True, tax_type='GST'), request, 'crtd_by'
+            )
             total_rate = taxes_in_group.aggregate(total=Sum("rate"))["total"] or 0
             # Get applicable_on from first tax in group if available
             applicable_on = taxes_in_group.first().applicable_on if taxes_in_group.exists() else "Total Amount"
@@ -644,7 +684,9 @@ def get_tax(request):
                     "applicable_on": applicable_on,
                 })
         # Load IGST taxes
-        igst_taxes = Tax.objects.filter(is_active=True, taxtype__name='IGST')
+        igst_taxes = scope_by_creator_location(
+            Tax.objects.filter(is_active=True, taxtype__name='IGST'), request, 'crtd_by'
+        )
         for t in igst_taxes:
             results.append({
                 "id": t.pk,
@@ -658,7 +700,11 @@ def get_tax(request):
             'SALES': ['SALES'],
         }.get(company_tax_type, [])
         
-        taxes = Tax.objects.filter(is_active=True, tax_type__in=relevant_tax_types).select_related('taxtype')
+        taxes = scope_by_creator_location(
+            Tax.objects.filter(is_active=True, tax_type__in=relevant_tax_types).select_related('taxtype'),
+            request,
+            'crtd_by',
+        )
         print(f"Relevant Taxes: {[t.taxname for t in taxes]}")
         for t in taxes:
             results.append({

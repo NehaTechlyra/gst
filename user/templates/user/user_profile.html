@@ -439,12 +439,27 @@
       const embeddedId = (which === 'password') ? 'embedded-user-password-form' : 'embedded-user-edit-form';
       const embedded = document.getElementById(embeddedId);
       modalTitle.textContent = (which === 'password') ? 'Change Password' : 'Edit Profile';
-      if (embedded) { modalBody.innerHTML = embedded.innerHTML; if (which === 'password') { attachPasswordValidation(modalBody); } else { attachEditValidation(modalBody); } bsModal.show(); return; }
+      if (embedded) { modalBody.innerHTML = embedded.innerHTML; if (which === 'password') { attachPasswordValidation(modalBody); } else { initializeLocationSelect(modalBody); attachEditValidation(modalBody); } bsModal.show(); return; }
       modalBody.innerHTML = '<div class="text-center py-4">Loading…</div>';
       fetch(`{% url 'user_edit' app_user.id %}?modal=1`, { credentials: 'same-origin' })
         .then(r => { if (!r.ok) throw new Error('Network error'); return r.text(); })
-        .then(html => { modalBody.innerHTML = html; if (which === 'password') { attachPasswordValidation(modalBody); } else { attachEditValidation(modalBody); } bsModal.show(); })
+        .then(html => { modalBody.innerHTML = html; if (which === 'password') { attachPasswordValidation(modalBody); } else { initializeLocationSelect(modalBody); attachEditValidation(modalBody); } bsModal.show(); })
         .catch(() => { modalBody.innerHTML = '<div class="text-danger p-3">Form not available.</div>'; bsModal.show(); });
+    }
+
+    function initializeLocationSelect(container) {
+      const locationSelect = $(container).find('select[name="location"]');
+      if (locationSelect.length && !locationSelect.hasClass('select2-hidden-accessible')) {
+        locationSelect.select2({
+          placeholder: 'Search location...',
+          allowClear: true,
+          width: '100%',
+          dropdownParent: $(modalEl)
+        });
+        locationSelect.on('select2:open', function() {
+          $(modalEl).find('.select2-container--open .select2-search__field').trigger('focus');
+        });
+      }
     }
 
     if (editBtn) editBtn.addEventListener('click', () => loadFragment('edit'));

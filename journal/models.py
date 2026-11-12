@@ -1,8 +1,9 @@
 from django.db import models
+from locations.scope import LocationManager, LocationScopedModel
 from django.conf import settings
 from chart_of_accounts.models import ChartOfAccounts
 
-class JournalEntry(models.Model):
+class JournalEntry(LocationScopedModel):
     """Main journal entry header"""
     entry_number = models.CharField(max_length=20, unique=True)
     date = models.DateField()
@@ -53,8 +54,14 @@ class JournalEntry(models.Model):
         first_line = self.lines.filter(description__isnull=False).exclude(description='').order_by('sequence').first()
         return first_line.description if first_line else ''
 
+class JournalLineLocationManager(LocationManager):
+    location_field = 'journal__location_id'
+
+
 class JournalLine(models.Model):
     """Individual line items in a journal entry"""
+    objects = JournalLineLocationManager()
+
     journal = models.ForeignKey(
         JournalEntry,
         related_name='lines',

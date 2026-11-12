@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 
 
 class Dept(models.Model):
@@ -8,7 +9,7 @@ class Dept(models.Model):
         return self.name
 
 
-class Employee(models.Model):
+class Employee(LocationScopedModel):
     name = models.CharField(max_length=50)
     phone = models.CharField(max_length=13, unique = True)
     email = models.EmailField(unique=True)

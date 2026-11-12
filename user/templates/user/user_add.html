@@ -119,6 +119,16 @@
             <div class="text-danger small">{{ error }}</div>
         {% endfor %}
     </div>
+    <div class="col-md-4 mb-3">
+        <label for="{{ form.location.id_for_label }}" class="form-label">{{ form.location.label }}</label>
+        {{ form.location|add_class:"form-control" }}
+        {% if request.is_company_owner %}
+            <div class="form-text">Choose All to give this user access across every company location. Their role still controls available actions.</div>
+        {% endif %}
+        {% for error in form.location.errors %}
+            <div class="text-danger small">{{ error }}</div>
+        {% endfor %}
+    </div>
     <!-- Repeat the above block for each remaining form field similarly: usr_mail, usr_phn, usr_rmrks, usr_roleid -->
 </div>
 
@@ -163,22 +173,28 @@
 
   
   $(document).ready(function() {
-    $('.select2').select2({
-        placeholder: "Search employee...",
-        allowClear: true,
-        matcher: function(params, data) {
-            // If there are no search terms, return all results
-            if ($.trim(params.term) === '') {
-                return data;
-            }
+    $('.select2').each(function() {
+        const isLocation = $(this).attr('name') === 'location';
+        $(this).select2({
+            placeholder: isLocation ? 'Search location...' : 'Search employee...',
+            allowClear: true,
+            width: '100%',
+            matcher: function(params, data) {
+                if ($.trim(params.term) === '') {
+                    return data;
+                }
 
-            // Compare start of text with search term (case-insensitive)
-            if (data.text.toLowerCase().startsWith(params.term.toLowerCase())) {
-                return data;
-            }
+                if (data.text.toLowerCase().startsWith(params.term.toLowerCase())) {
+                    return data;
+                }
 
-            // Return null to exclude this option
-            return null;
+                return null;
+            }
+        });
+        if (isLocation) {
+            $(this).on('select2:open', function() {
+                $('.select2-container--open .select2-search__field').trigger('focus');
+            });
         }
     });
   });

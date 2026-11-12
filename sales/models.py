@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from customer.models import Customer
 from Items.models import Item
 from django.utils import timezone
@@ -30,7 +31,7 @@ class QuotePrefix(models.Model):
         return self.prefix
 
 # Create your models here.
-class SalesQuotation(models.Model):
+class SalesQuotation(LocationScopedModel):
     # STATUS_CHOICES = [
     #     ('DRAFT', 'Draft'),
     #     ('PENDING', 'Pending Approval'),
@@ -186,7 +187,7 @@ class OrderPrefix(models.Model):
     def __str__(self):
         return self.prefix
 
-class SalesOrder(models.Model):
+class SalesOrder(LocationScopedModel):
     STATUS_CHOICES = [
         ('Draft', 'Draft'),
         ('Sent', 'Sent'),
@@ -321,7 +322,7 @@ class InvoicePrefix(models.Model):
         return self.prefix
 
 
-class SalesInvoice(models.Model):
+class SalesInvoice(LocationScopedModel):
     STATUS_CHOICES = [
         ('Draft', 'Draft'),
         ('Open', 'Open'),
@@ -499,7 +500,7 @@ class SalesInvoiceItem(models.Model):
         return int((delivered / self.quantity) * 100)
 
 
-class InvPayment(models.Model):
+class InvPayment(LocationScopedModel):
     """Records payments made to customers (can be for multiple Invs or advance payment)"""
     
     # Foreign Keys
@@ -609,7 +610,7 @@ class InvPayment(models.Model):
     
     @staticmethod
     def generate_payment_number():
-        last_number = InvPayment.objects.aggregate(
+        last_number = InvPayment._base_manager.aggregate(
             max_no=Max('payment_number')
         )['max_no']
 
@@ -711,7 +712,7 @@ class InvPaymentAttachment(models.Model):
         super().save(*args, **kwargs)
 
 
-class CustomerAdvancePayment(models.Model):
+class CustomerAdvancePayment(LocationScopedModel):
     """
     Simplified table to track customer advance balance with payment reference.
     - Positive amount = Credit (advance payment received from customer)
@@ -1066,7 +1067,7 @@ class SalesStockMovement(models.Model):
 
 
 
-class SalesReturn(models.Model):
+class SalesReturn(LocationScopedModel):
     """Represents a sales return / credit note for a SalesInvoice."""
     sales_invoice = models.ForeignKey(SalesInvoice, related_name='returns', on_delete=models.CASCADE)
     return_number = models.CharField(max_length=20, unique=True, blank=True)
@@ -1094,7 +1095,7 @@ class SalesReturn(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.return_number:
-            last = SalesReturn.objects.order_by('-id').first()
+            last = SalesReturn._base_manager.order_by('-id').first()
             if last and last.return_number:
                 try:
                     last_no = int(last.return_number.split('-')[-1])
@@ -1124,7 +1125,7 @@ class PerformaInvoicePrefix(models.Model):
         return self.prefix
 
 
-class PerformaInvoice(models.Model):
+class PerformaInvoice(LocationScopedModel):
     STATUS_CHOICES = [
         ('Draft', 'Draft'),
         ('Sent', 'Sent'),

@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings
 from django.utils import timezone
 from chart_of_accounts.models import ChartOfAccounts
@@ -90,7 +91,7 @@ STATE_CHOICES = [
     ('WB', 'West Bengal'),
 ]
 
-class Vendor(models.Model):
+class Vendor(LocationScopedModel):
     name = models.CharField(max_length=255)
     contact = models.CharField(max_length=100, blank=True)
     email = models.EmailField(blank=True)
@@ -99,7 +100,7 @@ class Vendor(models.Model):
         return self.name
 
 
-class Expense(models.Model):
+class Expense(LocationScopedModel):
     date = models.DateField(default=timezone.now)
     # Store currency as a short code (e.g. 'INR', 'USD', 'AED').
     # Choices are populated dynamically in the form from the Currency master table,

@@ -1,7 +1,6 @@
 import json
 
 from django.shortcuts import render
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum, Count, Q, Max
 from django.contrib import messages
@@ -18,7 +17,7 @@ from stock.models import Stock
 from Tax.models import Tax
 from type.models import Type
 from unit.models import Unit
-from user.models import Role
+from user.models import Role, User as CompanyUser
 from PayTerms.models import PayTerms
 from Items.permissions import can_view_items
 from sales.permissions import can_view_customers
@@ -35,6 +34,7 @@ from user.permissions import (
     can_view_user_roles as can_view_user_roles_perm,
 )
 from PayTerms.permissions import can_view_payterms
+from locations.scope import scope_by_creator_location
 
 @login_required
 def masters_dashboard(request):
@@ -70,9 +70,17 @@ def masters_dashboard(request):
     can_view_types_flag = can_view_types(request.user)
     can_view_units_flag = can_view_units(request.user)
 
-    user_model = get_user_model()
+    location_id = getattr(request, 'location_id', None)
+    branch_scope = (
+        location_id is not None
+        and not getattr(request, 'can_access_all_locations', False)
+    )
     try:
-        company_count = Company.objects.count()
+        active_company_id = request.session.get('company_id')
+        company_count = (
+            Company.objects.using('default').filter(pk=active_company_id).count()
+            if active_company_id else 0
+        )
     except Exception:
         company_count = 0
 
@@ -97,21 +105,28 @@ def masters_dashboard(request):
         warehouse_count = 0
 
     try:
-        brand_count = Brand.objects.using(company_db).count()
+        brand_count = scope_by_creator_location(
+            Brand.objects.using(company_db), request
+        ).count()
     except Exception:
         brand_count = 0
 
     try:
-        category_count = Category.objects.using(company_db).count()
+        category_count = scope_by_creator_location(
+            Category.objects.using(company_db), request
+        ).count()
     except Exception:
         category_count = 0
 
     try:
-        brand_items_qs = (
-            Brand.objects.using(company_db)
-            .annotate(item_count=Count('items'))
-            .order_by('-item_count')
-        )
+        brand_item_count = Count(
+            'items', filter=Q(items__location_id=location_id)
+        ) if branch_scope else Count('items')
+        brand_items_qs = scope_by_creator_location(
+            Brand.objects.using(company_db), request
+        ).annotate(
+            item_count=brand_item_count
+        ).order_by('-item_count')
         max_brand_items = brand_items_qs.aggregate(max_count=Max('item_count'))['max_count'] or 1
         top_brands = []
         for brand in brand_items_qs[:6]:
@@ -125,11 +140,14 @@ def masters_dashboard(request):
         top_brands = []
 
     try:
-        category_items_qs = (
-            Category.objects.using(company_db)
-            .annotate(item_count=Count('items'))
-            .order_by('-item_count')
-        )
+        category_item_count = Count(
+            'items', filter=Q(items__location_id=location_id)
+        ) if branch_scope else Count('items')
+        category_items_qs = scope_by_creator_location(
+            Category.objects.using(company_db), request
+        ).annotate(
+            item_count=category_item_count
+        ).order_by('-item_count')
         max_cat_items = category_items_qs.aggregate(max_count=Max('item_count'))['max_count'] or 1
         top_categories = []
         for cat in category_items_qs[:6]:
@@ -158,7 +176,7 @@ def masters_dashboard(request):
         stock_count = 0
 
     try:
-        user_count = user_model.objects.using(company_db).count()
+        user_count = CompanyUser.objects.using(company_db).count()
     except Exception:
         user_count = 0
 
@@ -168,27 +186,37 @@ def masters_dashboard(request):
         role_count = 0
 
     try:
-        payterm_count = PayTerms.objects.using(company_db).filter(is_active=True).count()
+        payterm_count = scope_by_creator_location(
+            PayTerms.objects.using(company_db).filter(is_active=True), request
+        ).count()
     except Exception:
         payterm_count = 0
 
     try:
-        tax_count = Tax.objects.using(company_db).count()
+        tax_count = scope_by_creator_location(
+            Tax.objects.using(company_db), request, 'crtd_by'
+        ).count()
     except Exception:
         tax_count = 0
 
     try:
-        type_count = Type.objects.using(company_db).count()
+        type_count = scope_by_creator_location(
+            Type.objects.using(company_db), request
+        ).count()
     except Exception:
         type_count = 0
 
     try:
-        unit_count = Unit.objects.using(company_db).count()
+        unit_count = scope_by_creator_location(
+            Unit.objects.using(company_db), request
+        ).count()
     except Exception:
         unit_count = 0
 
     try:
-        tax_qs = Tax.objects.using(company_db).filter(status=True).order_by('taxname')
+        tax_qs = scope_by_creator_location(
+            Tax.objects.using(company_db).filter(status=True), request, 'crtd_by'
+        ).order_by('taxname')
         tax_list = list(tax_qs)
         individual_taxes = tax_qs.count()
     except Exception:
@@ -224,12 +252,14 @@ def masters_dashboard(request):
     warehouse_stock_json = json.dumps(warehouse_stock)
 
     try:
-        items_by_cat_qs = (
-            Category.objects.using(company_db)
-            .annotate(item_total=Count('items'))
-            .filter(item_total__gt=0)
-            .order_by('-item_total')
-        )
+        item_total = Count(
+            'items', filter=Q(items__location_id=location_id)
+        ) if branch_scope else Count('items')
+        items_by_cat_qs = scope_by_creator_location(
+            Category.objects.using(company_db), request
+        ).annotate(
+            item_total=item_total
+        ).filter(item_total__gt=0).order_by('-item_total')
         items_by_cat_labels = [cat.category_name or "Uncategorized" for cat in items_by_cat_qs]
         items_by_cat_data = [cat.item_total for cat in items_by_cat_qs]
     except Exception:

@@ -9,10 +9,11 @@ from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.http import HttpResponse
 import csv
+from locations.scope import scope_by_creator_location
 
 def category_list(request):
     search_query = request.GET.get('q', '')
-    categories = Category.objects.filter(status=True)
+    categories = scope_by_creator_location(Category.objects.filter(status=True), request)
 
     if search_query:
         categories = categories.filter(Q(category_name__icontains=search_query))
@@ -39,7 +40,9 @@ def category_list(request):
 
 def subcategory_list(request):
     search_query = request.GET.get('q', '')
-    subcategories = Subcategory.objects.filter(status=True).select_related('category')
+    subcategories = scope_by_creator_location(
+        Subcategory.objects.filter(status=True).select_related('category'), request
+    )
 
     if search_query:
         subcategories = subcategories.filter(
@@ -89,6 +92,9 @@ def add_category(request):
 def add_subcategory(request):
     if request.method == "POST":
         form = SubcategoryForm(request.POST)
+        form.fields['category'].queryset = scope_by_creator_location(
+            form.fields['category'].queryset, request
+        )
         if form.is_valid():
             subcat = form.save(commit=False)
             subcat.created_by = request.user
@@ -97,13 +103,16 @@ def add_subcategory(request):
             return redirect_with_company(request, 'subcategory_list')
     else:
         form = SubcategoryForm()
+        form.fields['category'].queryset = scope_by_creator_location(
+            form.fields['category'].queryset, request
+        )
 
     return render(request, 'add_subcategory.html', {'form': form, 'title': 'Add New Subcategory'})
 
 
 @login_required
 def edit_category(request, pk):
-    cat = get_object_or_404(Category, pk=pk)
+    cat = get_object_or_404(scope_by_creator_location(Category.objects.all(), request), pk=pk)
 
     if request.method == "POST":
         form = CategoryForm(request.POST, instance=cat)
@@ -123,10 +132,13 @@ def edit_category(request, pk):
 
 @login_required
 def edit_subcategory(request, pk):
-    subcat = get_object_or_404(Subcategory, pk=pk)
+    subcat = get_object_or_404(scope_by_creator_location(Subcategory.objects.all(), request), pk=pk)
 
     if request.method == "POST":
         form = SubcategoryForm(request.POST, instance=subcat)
+        form.fields['category'].queryset = scope_by_creator_location(
+            form.fields['category'].queryset, request
+        )
         if form.is_valid():
             subcat = form.save(commit=False)
             if not subcat.created_by:
@@ -137,13 +149,16 @@ def edit_subcategory(request, pk):
             return redirect_with_company(request, 'subcategory_list')
     else:
         form = SubcategoryForm(instance=subcat)
+        form.fields['category'].queryset = scope_by_creator_location(
+            form.fields['category'].queryset, request
+        )
 
     return render(request, 'add_subcategory.html', {'form': form, 'title': 'Edit Subcategory'})
 
 
 @require_POST
 def delete_category(request, pk):
-    cat = get_object_or_404(Category, pk=pk)
+    cat = get_object_or_404(scope_by_creator_location(Category.objects.all(), request), pk=pk)
     cat.status = False
     cat.save(update_fields=["status"])
     messages.success(request, "Category deleted successfully.")
@@ -152,7 +167,7 @@ def delete_category(request, pk):
 
 @require_POST
 def delete_subcategory(request, pk):
-    subcat = get_object_or_404(Subcategory, pk=pk)
+    subcat = get_object_or_404(scope_by_creator_location(Subcategory.objects.all(), request), pk=pk)
     subcat.status = False
     subcat.save(update_fields=["status"])
     messages.success(request, "Subcategory deleted successfully.")

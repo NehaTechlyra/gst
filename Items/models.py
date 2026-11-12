@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings 
 from django.utils import timezone
 from django.db.models import Sum
@@ -73,7 +74,7 @@ class SACCode(models.Model):
 
 
     
-class Item(models.Model):
+class Item(LocationScopedModel):
     TYPE_CHOICES = [
         ('goods', 'Goods'),
         ('service', 'Service'),

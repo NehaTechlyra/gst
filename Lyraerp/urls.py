@@ -77,6 +77,7 @@ urlpatterns = [
     path('<str:company_code>/purchase/', include('Purchase.urls')),  # Link to purchase module
     path('<str:company_code>/tax/', include('Tax.urls')),
     path('<str:company_code>/user/', include('user.urls')),
+    path('<str:company_code>/locations/', include('locations.urls')),
     path('<str:company_code>/customer/', include('customer.urls')),
     path('<str:company_code>/brand/', include('brand.urls')),
     path('<str:company_code>/Items/', include('Items.urls')),

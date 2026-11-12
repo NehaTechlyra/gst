@@ -714,6 +714,7 @@ def Signup(request):
                     usr_pwd=make_password(password),
                     usr_roleid=admin_role,
                     company=company,
+                    is_admin=True,
                 )
                 logger.info(
                     f"✅ [STEP 3] CustomUser created in master DB: {username}"
@@ -731,6 +732,12 @@ def Signup(request):
                 )
                 django_user.set_password(password)
                 django_user.save(using='default')
+                # Record the signup account as the company creator so the
+                # location scope can grant it company-wide access.
+                Company.objects.using('default').filter(pk=company.pk).update(
+                    created_by_id=django_user.pk
+                )
+                company.created_by = django_user
                 logger.info(
                     f"✅ [STEP 4] auth_user created in master DB: {username}"
                 )

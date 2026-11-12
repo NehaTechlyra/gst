@@ -146,7 +146,7 @@ def journal_create(request):
                 while not saved and retry_count < max_retries:
                     try:
                         # Find highest numeric entry number
-                        all_entries = JournalEntry.objects.filter(entry_number__startswith='JV-')
+                        all_entries = JournalEntry._base_manager.filter(entry_number__startswith='JV-')
                         highest_num = 0
                         
                         for entry in all_entries:

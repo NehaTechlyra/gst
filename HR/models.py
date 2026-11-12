@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from department.models import Department
@@ -8,7 +9,7 @@ from personaldocuments.models import PersonalDocumentType
 from django.utils import timezone
 from datetime import timedelta
 
-class Employee(models.Model):
+class Employee(LocationScopedModel):
     # === Auto Employee Code ===
     emp_code = models.CharField(max_length=10, unique=True, blank=True, null=True)
     # === Personal Details ===
@@ -85,7 +86,7 @@ class Employee(models.Model):
     # === Auto-generate EMP Code ===
     def save(self, *args, **kwargs):
         if not self.emp_code:
-            last_emp = Employee.objects.all().order_by('-id').first()
+            last_emp = Employee._base_manager.order_by('-id').first()
             if last_emp and last_emp.emp_code:
                 try:
                     last_num = int(last_emp.emp_code.replace('EMP', ''))

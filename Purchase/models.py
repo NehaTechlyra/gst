@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from Items.models import Item
@@ -16,7 +17,7 @@ from django_countries.fields import CountryField
 # Create your models here.
 #vendor
 
-class Vendor(models.Model):
+class Vendor(LocationScopedModel):
     VENDOR_TYPE_CHOICES = [
         
         
@@ -129,7 +130,7 @@ class ContactPerson(models.Model):
     def __str__(self):
         return f"{self.name} ({self.email})" if self.name or self.email else str(self.id)  
 
-class Supplier(models.Model):
+class Supplier(LocationScopedModel):
     name = models.CharField(max_length=255)
     email = models.EmailField()
     contact = models.CharField(max_length=50)
@@ -152,7 +153,7 @@ class OrderPrefix(models.Model):
     def __str__(self):
         return self.prefix
 
-class PurchaseOrder(models.Model):
+class PurchaseOrder(LocationScopedModel):
     STATUS_CHOICES = [
         ('Draft', 'Draft'),
         ('Issued', 'Issued'),
@@ -286,7 +287,7 @@ class BillPrefix(models.Model):
     def __str__(self):
         return self.prefix
 
-class Bill(models.Model):
+class Bill(LocationScopedModel):
     STATUS_CHOICES = [
         ('Draft', 'Draft'),
         ('Open', 'Open'),
@@ -439,7 +440,7 @@ class PaymentMode(models.Model):
     def __str__(self):
         return self.name
 
-class BillPayment(models.Model):
+class BillPayment(LocationScopedModel):
     """Records payments made to vendors (can be for multiple bills or advance payment)"""
     
     # Foreign Keys
@@ -558,7 +559,7 @@ class BillPayment(models.Model):
     
     @staticmethod
     def generate_payment_number():
-        last_number = BillPayment.objects.aggregate(
+        last_number = BillPayment._base_manager.aggregate(
             max_no=Max('payment_number')
         )['max_no']
 
@@ -659,7 +660,7 @@ class BillPaymentAttachment(models.Model):
             self.file_size = self.file.size
         super().save(*args, **kwargs)
 
-class VendorAdvancePayment(models.Model):
+class VendorAdvancePayment(LocationScopedModel):
     """
     Simplified table to track vendor advance balance with payment reference.
     - Positive amount = Credit (advance payment made to vendor)
@@ -1081,7 +1082,7 @@ class StockMovement(models.Model):
         return f"{self.movement_type} - {self.stock.item.name} - {self.quantity}"
 
 
-class PurchaseReturn(models.Model):
+class PurchaseReturn(LocationScopedModel):
     """Represents a purchase return / debit note for a Bill."""
     bill = models.ForeignKey(Bill, related_name='returns', on_delete=models.CASCADE)
     return_number = models.CharField(max_length=20, unique=True, blank=True)
@@ -1124,7 +1125,7 @@ class PurchaseReturn(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.return_number:
-            last = PurchaseReturn.objects.order_by('-id').first()
+            last = PurchaseReturn._base_manager.order_by('-id').first()
             if last and last.return_number:
                 try:
                     last_no = int(last.return_number.split('-')[-1])

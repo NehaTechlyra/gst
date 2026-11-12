@@ -1,8 +1,9 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings
 from decimal import Decimal
 
-class Stock(models.Model):
+class Stock(LocationScopedModel):
     item = models.ForeignKey('Items.Item', on_delete=models.CASCADE, related_name='stocks')  # Link to item/product
     warehouse = models.ForeignKey('warehouse.Warehouse', on_delete=models.CASCADE, related_name='warehouses')  # Link to warehouse
     

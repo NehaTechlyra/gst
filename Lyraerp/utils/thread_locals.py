@@ -28,6 +28,39 @@ def clear_current_db():
         del _thread_locals.company_db
 
 
+def set_current_location(location_id):
+    _thread_locals.location_id = location_id
+    _thread_locals.location_scope_active = True
+
+
+def get_current_location():
+    return getattr(_thread_locals, 'location_id', None)
+
+
+def clear_current_location():
+    if hasattr(_thread_locals, 'location_id'):
+        del _thread_locals.location_id
+    if hasattr(_thread_locals, 'location_scope_active'):
+        del _thread_locals.location_scope_active
+
+
+def is_location_scope_active():
+    return getattr(_thread_locals, 'location_scope_active', False)
+
+
+def set_company_owner(is_owner):
+    _thread_locals.is_company_owner = bool(is_owner)
+
+
+def is_company_owner():
+    return getattr(_thread_locals, 'is_company_owner', False)
+
+
+def clear_company_owner():
+    if hasattr(_thread_locals, 'is_company_owner'):
+        del _thread_locals.is_company_owner
+
+
 # ============================================================================
 # COMPANY CODE THREAD LOCALS (for URL reversing)
 # ============================================================================
@@ -77,5 +110,7 @@ def clear_current_request():
 def clear_all_thread_locals():
     """Clear all thread-local data. Called at the end of each request."""
     clear_current_db()
+    clear_current_location()
+    clear_company_owner()
     clear_current_company_code()
     clear_current_request()

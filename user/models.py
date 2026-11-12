@@ -4,6 +4,7 @@ from django.contrib.auth.models import User as DjangoUser  # Assuming you want t
 from django.utils import timezone
 from django.conf import settings
 from company.models import Company
+from locations.scope import LocationManager
 
 #remove the below if roles is seted
 class RightsDtl(models.Model):
@@ -20,6 +21,9 @@ class RightsDtl(models.Model):
         return self.rightdtl_name
 
 class User(models.Model):
+    objects = LocationManager()
+    objects.location_field = 'assigned_location_id'
+
     usr_name = models.CharField(max_length=45)
     usr_pwd = models.CharField(max_length=128)
     usr_fname = models.CharField(max_length=45,blank=True, null=True)
@@ -41,6 +45,15 @@ class User(models.Model):
         related_name='master_users',
         db_column='company_id',
         verbose_name='Company'
+    )
+    assigned_location_id = models.PositiveIntegerField(
+        null=True, blank=True, db_index=True, verbose_name='Assigned Location ID',
+        help_text='ID of this user’s location in the company database.'
+    )
+    can_access_all_locations = models.BooleanField(
+        default=False,
+        verbose_name='Access all locations',
+        help_text='Allow this user to view and manage records across every company location.',
     )
     is_admin = models.BooleanField(default=False)
     # Tracking fields
@@ -88,7 +101,7 @@ class User(models.Model):
         # Enforce only one admin per company at model-validation time
         if self.is_admin and self.company:
             using = getattr(self, '_state', None) and getattr(self._state, 'db', None) or 'default'
-            qs = User.objects.using(using).filter(company=self.company, is_admin=True)
+            qs = User._base_manager.using(using).filter(company=self.company, is_admin=True)
             if self.pk:
                 qs = qs.exclude(pk=self.pk)
             if qs.exists():

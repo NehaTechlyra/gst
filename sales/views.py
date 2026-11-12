@@ -1251,7 +1251,7 @@ def generate_quote_number():
     prefix = prefix_obj.prefix if prefix_obj else "QN"
 
     # Fetch all quote_numbers
-    all_quotes = SalesQuotation.objects.values_list('quote_number', flat=True)
+    all_quotes = SalesQuotation._base_manager.values_list('quote_number', flat=True)
 
     max_number = 0
     pattern = re.compile(r'(\d+)')  # Extract digits anywhere in the string
@@ -6230,7 +6230,7 @@ def generate_order_number():
     prefix = prefix_obj.prefix if prefix_obj else "ON"
 
     # Fetch all quote_numbers
-    all_orders = SalesOrder.objects.values_list('order_number', flat=True)
+    all_orders = SalesOrder._base_manager.values_list('order_number', flat=True)
 
     max_number = 0
     pattern = re.compile(r'(\d+)')  # Extract digits anywhere in the string
@@ -8673,8 +8673,13 @@ def generate_inv_number(date_obj=None):
     prefix_obj = InvoicePrefix.objects.first()
     prefix = prefix_obj.prefix if prefix_obj else "IN"
 
-    # Fetch all existing invoice numbers
-    all_invs = SalesInvoice.objects.values_list('inv_number', flat=True)
+    # Invoice numbers are globally unique within the company database. The
+    # normal manager is location-scoped, so using it here can miss another
+    # branch's latest number and generate a duplicate. Scan all locations.
+    from Lyraerp.utils.thread_locals import get_current_db
+    all_invs = SalesInvoice._base_manager.using(get_current_db()).values_list(
+        'inv_number', flat=True
+    )
 
     max_number = 0
     pattern = re.compile(r'(\d+)')  # Extract first numeric group
@@ -8701,7 +8706,7 @@ def generate_performa_number(date_obj=None):
     prefix_obj = PerformaInvoicePrefix.objects.first()
     prefix = prefix_obj.prefix if prefix_obj else "PI"
 
-    all_docs = PerformaInvoice.objects.values_list('inv_number', flat=True)
+    all_docs = PerformaInvoice._base_manager.values_list('inv_number', flat=True)
     max_number = 0
     pattern = re.compile(r'(\d+)')
 
@@ -8838,7 +8843,7 @@ def convert_quotation_to_inv(request, quotation_id):
                     tax_totals[comp_key] = tax_totals.get(comp_key, Decimal(0)) + (comp.get('amount') or Decimal('0.00'))
 
         # generate next JV number
-        last = JournalEntry.objects.order_by('-id').first()
+        last = JournalEntry._base_manager.order_by('-id').first()
         if last and last.entry_number and last.entry_number.startswith('JV-'):
             try:
                 last_num = int(last.entry_number.split('-')[1])
@@ -9191,7 +9196,7 @@ def convert_order_to_inv(request, order_id):
 
 
         # generate next JV number
-        last = JournalEntry.objects.order_by('-id').first()
+        last = JournalEntry._base_manager.order_by('-id').first()
         if last and last.entry_number and last.entry_number.startswith('JV-'):
             try:
                 last_num = int(last.entry_number.split('-')[1])
@@ -11077,7 +11082,7 @@ def save_salesinvoice(request):
         # If rounding causes a small imbalance, a 'Rounded Off' line is added to balance the JV.
         try:
             # generate next JV number
-            last = JournalEntry.objects.order_by('-id').first()
+            last = JournalEntry._base_manager.order_by('-id').first()
             if last and last.entry_number and last.entry_number.startswith('JV-'):
                 try:
                     last_num = int(last.entry_number.split('-')[1])
@@ -11680,7 +11685,7 @@ def invoice_edit(request, pk):
                 
                 reversal_count = 0
                 for old_entry in old_entries:
-                    last = JournalEntry.objects.using(db).order_by('-id').first()
+                    last = JournalEntry._base_manager.using(db).order_by('-id').first()
                     if last and last.entry_number and last.entry_number.startswith('JV-'):
                         try:
                             last_num = int(last.entry_number.split('-')[1])
@@ -11722,7 +11727,7 @@ def invoice_edit(request, pk):
                 
                 # === STEP 2: POST NEW INVOICE JOURNAL ===
                 
-                last = JournalEntry.objects.using(db).order_by('-id').first()
+                last = JournalEntry._base_manager.using(db).order_by('-id').first()
                 if last and last.entry_number and last.entry_number.startswith('JV-'):
                     try:
                         last_num = int(last.entry_number.split('-')[1])
@@ -11731,7 +11736,7 @@ def invoice_edit(request, pk):
                 else:
                     last_num = 0
                 next_num = last_num + 1
-                while JournalEntry.objects.using(db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
+                while JournalEntry._base_manager.using(db).filter(entry_number=f"JV-{str(next_num).zfill(5)}").exists():
                     next_num += 1
                 new_entry_number = f"JV-{str(next_num).zfill(5)}"
                 
@@ -13251,7 +13256,7 @@ def post_payment_journal_entry(payment, request_user):
             customer_name = f"{payment.customer.first_name or ''} {payment.customer.last_name or ''}".strip() or "Customer"
         
         # Generate next JV number
-        last = JournalEntry.objects.order_by('-id').first()
+        last = JournalEntry._base_manager.order_by('-id').first()
         if last and last.entry_number and last.entry_number.startswith('JV-'):
             try:
                 last_num = int(last.entry_number.split('-')[1])
@@ -14565,7 +14570,7 @@ def update_payment_received(request, payment_id):
             orig_journal = JournalEntry.objects.filter(reference=f"Payment #{payment.payment_number}").order_by('-id').first()
             if orig_journal:
                 # generate next JV
-                last = JournalEntry.objects.order_by('-id').first()
+                last = JournalEntry._base_manager.order_by('-id').first()
                 if last and last.entry_number and last.entry_number.startswith('JV-'):
                     try:
                         last_num = int(last.entry_number.split('-')[1])
@@ -16062,7 +16067,7 @@ def sales_return_view(request, pk):
             try:
                 # helper to get next JV number
                 def _next_jv():
-                    last = JournalEntry.objects.order_by('-id').first()
+                    last = JournalEntry._base_manager.order_by('-id').first()
                     if last and last.entry_number and last.entry_number.startswith('JV-'):
                         try:
                             last_num = int(last.entry_number.split('-')[1])
@@ -16437,7 +16442,7 @@ def sales_return_cancel(request, pk):
                             
                             # Helper to get next journal entry number
                             def _next_jv():
-                                last = JournalEntry.objects.using(company_db).order_by('-id').first()
+                                last = JournalEntry._base_manager.using(company_db).order_by('-id').first()
                                 if last and last.entry_number and last.entry_number.startswith('JV-'):
                                     try:
                                         last_num = int(last.entry_number.split('-')[1])
@@ -17408,7 +17413,7 @@ class SalesReturnUpdateView(UpdateView):
         inv = sr.sales_invoice
         
         def _next_jv():
-            last = JournalEntry.objects.order_by('-id').first()
+            last = JournalEntry._base_manager.order_by('-id').first()
             if last and last.entry_number and last.entry_number.startswith('JV-'):
                 try:
                     last_num = int(last.entry_number.split('-')[1])

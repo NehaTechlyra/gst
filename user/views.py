@@ -73,9 +73,14 @@ def add_user(request):
         return redirect_with_company(request, 'user_list')
     
     company_db = getattr(request, 'company_db', 'default')
+    allow_all_locations = bool(getattr(request, 'is_company_owner', False))
 
     if request.method == 'POST':
-        form = userForm(request.POST, db_alias=company_db)
+        form = userForm(
+            request.POST,
+            db_alias=company_db,
+            allow_all_locations=allow_all_locations,
+        )
         if form.is_valid():
             # ✅ Save to current database (company DB)
             user = form.save(commit=False)
@@ -188,6 +193,8 @@ def add_user(request):
                         'usr_phn': user.usr_phn,
                         'usr_pwd': user.usr_pwd,
                         'is_admin': user.is_admin,
+                        'assigned_location_id': user.assigned_location_id,
+                        'can_access_all_locations': user.can_access_all_locations,
                         'company_id': company_id,
                     }
 
@@ -238,7 +245,7 @@ def add_user(request):
             messages.success(request, "User added successfully.")
             return redirect_with_company(request, 'user_list')
     else:
-        form = userForm(db_alias=company_db)
+        form = userForm(db_alias=company_db, allow_all_locations=allow_all_locations)
     return render(request, 'user/user_add.html', {'form': form})
 
 
@@ -329,9 +336,17 @@ def user_profile(request):
     pwd_form = PasswordUpdateForm()
     if company_user:
         try:
-            edit_form = userEditForm(instance=company_user, db_alias=company_db)
+            edit_form = userEditForm(
+                instance=company_user,
+                db_alias=company_db,
+                allow_all_locations=bool(getattr(request, 'is_company_owner', False)),
+            )
         except Exception:
-            edit_form = userEditForm(instance=company_user)
+            edit_form = userEditForm(
+                instance=company_user,
+                db_alias=company_db,
+                allow_all_locations=bool(getattr(request, 'is_company_owner', False)),
+            )
 
     # Build a compact permissions summary (grouped by module) for the profile dashboard
     permissions_by_module = {}
@@ -369,6 +384,7 @@ def user_profile(request):
 
 def user_edit(request, pk):
     company_db = getattr(request, 'company_db', 'default')
+    allow_all_locations = bool(getattr(request, 'is_company_owner', False))
     user_instance = None
     try:
         user_instance = get_object_or_404(User.objects.using(company_db), pk=pk)
@@ -395,7 +411,11 @@ def user_edit(request, pk):
     except Exception:
         is_self = False
 
-    edit_form = userEditForm(instance=user_instance, db_alias=company_db if user_instance and getattr(user_instance, '_state', None) and getattr(user_instance._state, 'db', None) else 'default')
+    edit_form = userEditForm(
+        instance=user_instance,
+        db_alias=company_db if user_instance and getattr(user_instance, '_state', None) and getattr(user_instance._state, 'db', None) else 'default',
+        allow_all_locations=allow_all_locations,
+    )
     pwd_form = PasswordUpdateForm()
 
     # If requested as a modal fragment, render a partial containing only the forms
@@ -414,7 +434,12 @@ def user_edit(request, pk):
         # keep track of where to redirect after successful save
         next_param = request.POST.get('next') or request.GET.get('next')
         if 'update_profile' in request.POST:
-            edit_form = userEditForm(request.POST, instance=user_instance, db_alias=company_db)
+            edit_form = userEditForm(
+                request.POST,
+                instance=user_instance,
+                db_alias=company_db,
+                allow_all_locations=allow_all_locations,
+            )
             pwd_form = PasswordUpdateForm()  # blank for rendering
             if edit_form.is_valid():
                 # Save using the company DB explicitly: ModelForm.save doesn't accept 'using',
@@ -430,13 +455,28 @@ def user_edit(request, pk):
                 except Exception:
                     # Some forms may not have m2m; ignore failures here
                     pass
+                if company_db != 'default':
+                    try:
+                        User._base_manager.using('default').filter(
+                            usr_name=updated_user.usr_name,
+                            company_id=updated_user.company_id or request.session.get('company_id'),
+                        ).update(
+                            assigned_location_id=updated_user.assigned_location_id,
+                            can_access_all_locations=updated_user.can_access_all_locations,
+                        )
+                    except Exception:
+                        logger.exception('Could not sync location access for user %s to master DB', updated_user.usr_name)
                 messages.success(request, "User edited successfully.")
                 if next_param == 'profile':
                     return redirect_with_company(request, 'user_profile')
                 return redirect_with_company(request, 'user_list')
         elif 'update_password' in request.POST:
             pwd_form = PasswordUpdateForm(request.POST)
-            edit_form = userEditForm(instance=user_instance)  # prefill with db
+            edit_form = userEditForm(
+                instance=user_instance,
+                db_alias=company_db,
+                allow_all_locations=allow_all_locations,
+            )
             if pwd_form.is_valid():
                 new_password = pwd_form.cleaned_data['usr_pwd']
                 user_instance.usr_pwd = make_password(new_password)
@@ -472,7 +512,11 @@ def user_edit(request, pk):
             return redirect_with_company(request, 'license_restricted')
 
         # GET - normal population
-        edit_form = userEditForm(instance=user_instance, db_alias=company_db)
+        edit_form = userEditForm(
+            instance=user_instance,
+            db_alias=company_db,
+            allow_all_locations=allow_all_locations,
+        )
         pwd_form = PasswordUpdateForm()
 
     return render(request, 'user/user_edit.html', {

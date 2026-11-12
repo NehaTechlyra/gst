@@ -11,11 +11,12 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 from django.contrib import messages
 import csv
+from locations.scope import scope_by_creator_location
 
 # Create your views here.
 def payterm_view(request):
     search_query = request.GET.get('q', '')
-    payterms = PayTerms.objects.filter(status=True)
+    payterms = scope_by_creator_location(PayTerms.objects.filter(status=True), request)
 
     if search_query:
         payterms = payterms.filter(
@@ -47,7 +48,7 @@ def payterm_view(request):
 def payterm_list(request):
     results = []
     # if query:
-    payterms = PayTerms.objects.filter(status=True)
+    payterms = scope_by_creator_location(PayTerms.objects.filter(status=True), request)
     results = [{"id": h.id, "name": h.name, "days": h.days} for h in payterms]
     return JsonResponse(results, safe=False)
 
@@ -62,18 +63,23 @@ def save_payterms(request):
         # 1. Save or update terms
         for term in data.get("terms", []):
             if term["id"]:  # update
-                pt = PayTerms.objects.get(id=term["id"])
+                pt = scope_by_creator_location(PayTerms.objects.all(), request).get(id=term["id"])
                 pt.name = term["name"]
                 pt.days = term["days"]
+                if not pt.created_by_id and request.user.is_authenticated:
+                    pt.created_by = request.user
                 pt.save()
             else:  # insert
-                new_term = PayTerms.objects.create(name=term["name"], days=term["days"])
+                new_term = PayTerms.objects.create(
+                    name=term["name"], days=term["days"],
+                    created_by=request.user if request.user.is_authenticated else None,
+                )
                 last_created_id = new_term.id  # Store the ID of the newly created term
                 last_created_name = new_term.name  # Store the name of the newly created term
         
         # 2. Delete terms
         for term_id in data.get("deleted", []):
-            PayTerms.objects.filter(id=term_id).delete()
+            scope_by_creator_location(PayTerms.objects.all(), request).filter(id=term_id).delete()
         
         
         return JsonResponse({"status": "success", "last_created_id": last_created_id, "last_created_name": last_created_name})
@@ -100,7 +106,7 @@ def payterm_add(request):
 
 @login_required
 def edit_payterm(request, pk):
-    payterm = get_object_or_404(PayTerms, pk=pk)
+    payterm = get_object_or_404(scope_by_creator_location(PayTerms.objects.all(), request), pk=pk)
 
     if request.method == "POST":
         form = PayTermsForm(request.POST, instance=payterm)
@@ -122,10 +128,8 @@ def edit_payterm(request, pk):
 # Delete view
 @require_POST
 def delete_payterm(request, pk):
-    payterm = get_object_or_404(PayTerms, pk=pk)
+    payterm = get_object_or_404(scope_by_creator_location(PayTerms.objects.all(), request), pk=pk)
     payterm.status = False
     payterm.save(update_fields=["status"])
     messages.success(request, "Payment Term deleted successfully.")
     return redirect_with_company('payterm_view')
-        
-        

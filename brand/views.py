@@ -10,10 +10,11 @@ from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.http import HttpResponse
 import csv
+from locations.scope import scope_by_creator_location
 
 def brand_list(request):
     search_query = request.GET.get('q', '')
-    brands = Brand.objects.filter(status=True)
+    brands = scope_by_creator_location(Brand.objects.filter(status=True), request)
 
     if search_query:
         brands = brands.filter(
@@ -64,7 +65,7 @@ def brand_add(request):
 
 @login_required
 def edit_brand(request, pk):
-    brand = get_object_or_404(Brand, pk=pk)
+    brand = get_object_or_404(scope_by_creator_location(Brand.objects.all(), request), pk=pk)
 
     if request.method == "POST":
         form = BrandForm(request.POST, instance=brand)
@@ -86,9 +87,8 @@ def edit_brand(request, pk):
 # Delete view
 @require_POST
 def delete_brand(request, pk):
-    brand = get_object_or_404(Brand, pk=pk)
+    brand = get_object_or_404(scope_by_creator_location(Brand.objects.all(), request), pk=pk)
     brand.status = False
     brand.save(update_fields=["status"])
     messages.success(request, "Brand deleted successfully.")
     return redirect_with_company('brand_list')
-        

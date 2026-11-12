@@ -10,10 +10,11 @@ from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.http import HttpResponse
 import csv
+from locations.scope import scope_by_creator_location
 
 def unit_list(request):
     search_query = request.GET.get('q', '')
-    units = Unit.objects.filter(status=True)
+    units = scope_by_creator_location(Unit.objects.filter(status=True), request)
 
     if search_query:
         units = units.filter(
@@ -81,7 +82,7 @@ def add_unit(request):
 
 @login_required
 def edit_unit(request, pk):
-    unit = get_object_or_404(Unit, pk=pk)
+    unit = get_object_or_404(scope_by_creator_location(Unit.objects.all(), request), pk=pk)
 
     if request.method == "POST":
         form = UnitForm(request.POST, instance=unit)
@@ -103,9 +104,8 @@ def edit_unit(request, pk):
 # Delete view
 @require_POST
 def delete_unit(request, pk):
-    unit = get_object_or_404(Unit, pk=pk)
+    unit = get_object_or_404(scope_by_creator_location(Unit.objects.all(), request), pk=pk)
     unit.status = False
     unit.save(update_fields=["status"])
     messages.success(request, "Unit deleted successfully.")
     return redirect_with_company('unit_list')
-        

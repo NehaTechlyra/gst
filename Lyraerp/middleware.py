@@ -5,6 +5,7 @@ from django.conf import settings
 from django.utils.deprecation import MiddlewareMixin
 from django.template import TemplateDoesNotExist
 from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponseForbidden
 from django.contrib.auth.models import User as DjangoUser
 import logging
 import re
@@ -60,6 +61,10 @@ except Exception:
         logger.debug(f"ensure_sales_eway_bill_permissions no-op for {db_name}")
 from Lyraerp.utils.thread_locals import set_current_db, clear_current_db
 from Lyraerp.utils.thread_locals import set_current_company_code, clear_current_company_code
+from Lyraerp.utils.thread_locals import (
+    set_current_location, clear_current_location, set_company_owner,
+    clear_company_owner,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -942,6 +947,100 @@ class CompanyDBMiddleware:
         finally:
             # Clean up thread-local after request
             clear_current_db()
+
+
+class LocationScopeMiddleware:
+    """Apply the signed-in user's location and company-owner access for this request."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from company.models import Company
+        from user.models import User as CompanyUser
+
+        location_id = None
+        is_owner = False
+        has_all_location_access = False
+        company_id = getattr(request, "company_id", None)
+        if request.user.is_authenticated and company_id:
+            company_record = Company.objects.using("default").filter(pk=company_id).values(
+                "created_by_id", "email"
+            ).first()
+            is_owner = bool(
+                company_record and company_record["created_by_id"] == request.user.pk
+            )
+            is_owner = is_owner or (
+                str(request.session.get("setup_company_id") or "") == str(company_id)
+                or request.session.get("is_superadmin", False)
+                or request.user.is_superuser
+            )
+
+            # Older signup flows didn't record Company.created_by. In those
+            # records the creator's login email matches the company email.
+            if not is_owner:
+                try:
+                    company_user = CompanyUser._base_manager.using("default").filter(
+                        usr_name=request.user.username
+                    ).values(
+                        "id", "company_id", "usr_roleid__company_id", "usr_mail",
+                    ).first()
+                    user_company_id = (
+                        (company_user or {}).get("company_id")
+                        or (company_user or {}).get("usr_roleid__company_id")
+                    )
+                    # This is limited to the account tied to this company and
+                    # avoids granting company-wide scope to every Admin role.
+                    user_email = ((company_user or {}).get("usr_mail") or "").strip().casefold()
+                    company_email = ((company_record or {}).get("email") or "").strip().casefold()
+                    first_company_user_id = CompanyUser._base_manager.using("default").filter(
+                        company_id=company_id
+                    ).order_by("crtd_at", "pk").values_list("pk", flat=True).first()
+                    legacy_creator = bool(
+                        (user_email and company_email and user_email == company_email)
+                        or (
+                            company_user
+                            and company_user["id"] == first_company_user_id
+                        )
+                    )
+                    is_owner = bool(
+                        company_user
+                        and legacy_creator
+                        and user_company_id == company_id
+                    )
+                except Exception:
+                    logger.exception("Could not resolve company owner for %s", request.user.username)
+
+            company_db = getattr(request, "company_db", "default")
+            try:
+                company_user = CompanyUser._base_manager.using(company_db).filter(
+                    usr_name=request.user.username
+                ).values("assigned_location_id", "can_access_all_locations").first()
+                if company_user:
+                    location_id = company_user["assigned_location_id"]
+                    has_all_location_access = bool(company_user["can_access_all_locations"])
+            except Exception:
+                logger.exception("Could not resolve user location access for %s", request.user.username)
+
+            has_all_location_access = has_all_location_access or is_owner
+
+        request.location_id = location_id
+        request.is_company_owner = is_owner
+        request.can_access_all_locations = has_all_location_access
+        if request.user.is_authenticated and company_id and not has_all_location_access and location_id is None:
+            return HttpResponseForbidden(
+                "Your user account has not been assigned a company location. Contact the company owner."
+            )
+        if request.user.is_authenticated and company_id:
+            # The scope bypass is granted to the creator and users explicitly
+            # authorized for company-wide location access.
+            set_company_owner(has_all_location_access)
+            set_current_location(location_id)
+        try:
+            return self.get_response(request)
+        finally:
+            clear_current_location()
+            clear_company_owner()
 
 
 class ActivityLogMiddleware:

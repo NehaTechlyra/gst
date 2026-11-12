@@ -1,10 +1,11 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 
-class Warehouse(models.Model):
+class Warehouse(LocationScopedModel):
     warehouse_name = models.CharField(max_length=100, blank=False, null=True)
     code = models.CharField(max_length=50, unique=True, blank=True, null=True, help_text="Unique warehouse code")  # Identification field
     status = models.BooleanField(default=True)
@@ -42,7 +43,7 @@ class Warehouse(models.Model):
         using = kwargs.get('using') or 'default'
         if self.is_default:
             # Make all other warehouses non-default
-            Warehouse.objects.using(using).exclude(pk=self.pk).update(is_default=False)
+            Warehouse._base_manager.using(using).exclude(pk=self.pk).update(is_default=False)
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

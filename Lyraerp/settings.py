@@ -163,6 +163,7 @@ MIDDLEWARE = [
     # 9. COMPANY DATABASE ROUTING
     # ========================================
     'Lyraerp.middleware.CompanyDBMiddleware',
+    'Lyraerp.middleware.LocationScopeMiddleware',
 
     # ========================================
     # 10. LICENSE

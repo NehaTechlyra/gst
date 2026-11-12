@@ -9,10 +9,14 @@ from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.http import HttpResponse
 import csv
+from locations.scope import scope_by_creator_location
 
 def type_list(request):
     search_query = request.GET.get('q', '')
-    types = Type.objects.filter(status=True).select_related('subcategory', 'subcategory__category')
+    types = scope_by_creator_location(
+        Type.objects.filter(status=True).select_related('subcategory', 'subcategory__category'),
+        request,
+    )
 
     if search_query:
         types = types.filter(
@@ -48,6 +52,9 @@ def type_list(request):
 def add_type(request):
     if request.method == "POST":
         form = TypeForm(request.POST)
+        form.fields['subcategory'].queryset = scope_by_creator_location(
+            form.fields['subcategory'].queryset, request
+        )
         if form.is_valid():
             obj = form.save(commit=False)
             obj.created_by = request.user
@@ -56,16 +63,22 @@ def add_type(request):
             return redirect_with_company('type_list')
     else:
         form = TypeForm()
+        form.fields['subcategory'].queryset = scope_by_creator_location(
+            form.fields['subcategory'].queryset, request
+        )
 
     return render(request, 'add_type.html', {'form': form, 'title': 'Add New Type'})
 
 
 @login_required
 def edit_type(request, pk):
-    obj = get_object_or_404(Type, pk=pk)
+    obj = get_object_or_404(scope_by_creator_location(Type.objects.all(), request), pk=pk)
 
     if request.method == "POST":
         form = TypeForm(request.POST, instance=obj)
+        form.fields['subcategory'].queryset = scope_by_creator_location(
+            form.fields['subcategory'].queryset, request
+        )
         if form.is_valid():
             obj = form.save(commit=False)
             if not obj.created_by:
@@ -76,13 +89,16 @@ def edit_type(request, pk):
             return redirect_with_company('type_list')
     else:
         form = TypeForm(instance=obj)
+        form.fields['subcategory'].queryset = scope_by_creator_location(
+            form.fields['subcategory'].queryset, request
+        )
 
     return render(request, 'add_type.html', {'form': form, 'title': 'Edit Type'})
 
 
 @require_POST
 def delete_type(request, pk):
-    obj = get_object_or_404(Type, pk=pk)
+    obj = get_object_or_404(scope_by_creator_location(Type.objects.all(), request), pk=pk)
     obj.status = False
     obj.save(update_fields=["status"])
     messages.success(request, "Type deleted successfully.")

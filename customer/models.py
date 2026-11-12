@@ -1,4 +1,5 @@
 from django.db import models
+from locations.scope import LocationScopedModel
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django_countries.fields import CountryField
@@ -13,7 +14,7 @@ class GstTreatment(models.Model):
 
     def __str__(self):
         return self.name
-class Customer(models.Model):
+class Customer(LocationScopedModel):
     CUSTOMER_TYPE_CHOICES = [
         ('individual', 'Individual'),
         ('company', 'Company'),
