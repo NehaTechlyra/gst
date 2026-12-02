@@ -38,7 +38,7 @@
   <!-- Search + Filters on right -->
   <form method="get" class="d-flex gap-2 mb-3" id="purchaseSearchForm">
     <input type="text" name="q" id="purchaseSearchInput" class="form-control me-2"
-           placeholder="&#x1F50D;&#xFE0E; Search purchase..."
+           placeholder="&#x1F50D;&#xFE0E; Search bill no., PO no. or vendor (min 3 chars)..."
            value="{{ search_query }}">
     <select name="status" class="form-control">
         <option value="">All Status</option>
@@ -314,32 +314,61 @@
     {% endif %}
   });
 document.addEventListener("DOMContentLoaded", function() {
+    const searchForm = document.getElementById("purchaseSearchForm");
     const searchInput = document.getElementById("purchaseSearchInput");
     const tableContainer = document.getElementById("purchaseTableContainer");
+    const MIN_SEARCH_CHARS = 3;
 
     let timeout = null;
+    let lastRequestId = 0;
 
-    searchInput.addEventListener("keyup", function() {
+    function loadResults() {
+        const query = searchInput.value.trim();
+
+        // Fewer than 3 characters: do not search (empty box restores the full list)
+        if (query.length > 0 && query.length < MIN_SEARCH_CHARS) {
+            return;
+        }
+
+        // Keep the status / payment status filters while searching
+        const params = new URLSearchParams(new FormData(searchForm));
+        params.delete("csrfmiddlewaretoken");
+        params.set("q", query);
+
+        const requestId = ++lastRequestId;
+
+        fetch(`?${params.toString()}`, {
+            headers: {
+                "X-Requested-With": "XMLHttpRequest"
+            }
+        })
+        .then(response => response.text())
+        .then(html => {
+            // Ignore stale responses from earlier keystrokes
+            if (requestId !== lastRequestId) return;
+            // Create a temporary DOM to extract the table only
+            const tempDiv = document.createElement("div");
+            tempDiv.innerHTML = html;
+            const newTable = tempDiv.querySelector("#purchaseTableContainer");
+            if (newTable) {
+                tableContainer.innerHTML = newTable.innerHTML;
+            }
+        });
+    }
+
+    // Auto-load results while typing (no Enter needed), after 3+ characters
+    searchInput.addEventListener("input", function() {
         clearTimeout(timeout);
-        timeout = setTimeout(() => {
-            const query = searchInput.value;
+        timeout = setTimeout(loadResults, 300); // Wait 300ms after typing
+    });
 
-            fetch(`?q=${encodeURIComponent(query)}`, {
-                headers: {
-                    "X-Requested-With": "XMLHttpRequest"
-                }
-            })
-            .then(response => response.text())
-                    .then(html => {
-                // Create a temporary DOM to extract the table only
-                const tempDiv = document.createElement("div");
-                tempDiv.innerHTML = html;
-                const newTable = tempDiv.querySelector("#purchaseTableContainer");
-                if (newTable) {
-                    tableContainer.innerHTML = newTable.innerHTML;
-                }
-            });
-        }, 300); // Wait 300ms after typing
+    // Pressing Enter should not reload the page / bypass the 3-character rule
+    searchInput.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            clearTimeout(timeout);
+            loadResults();
+        }
     });
 
     // (status dropdown removed from list view; status changes handled in detail view)

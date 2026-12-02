@@ -4098,13 +4098,23 @@ def bill_list(request):
 
     bill_qs = Bill.objects.using(company_db).order_by('-date', '-id')
 
+    # Search only kicks in once at least 3 characters are entered
+    if len(search_query) < 3:
+        search_query = ''
+
     if search_query:
-        bill_qs = bill_qs.filter(
+        bill_qs = bill_qs.annotate(
+            _vendor_full_name=Concat(
+                'vendor__first_name', Value(' '), 'vendor__last_name'
+            )
+        ).filter(
+            Q(bill_number__icontains=search_query) |
+            Q(order_number__order_number__icontains=search_query) |
             Q(vendor__first_name__icontains=search_query) |
-
-            # Q(id__icontains=search_query) |
-            Q(order_number__icontains=search_query) |
-
+            Q(vendor__last_name__icontains=search_query) |
+            Q(_vendor_full_name__icontains=search_query) |
+            Q(vendor__company_name__icontains=search_query) |
+            Q(vendor__vendor_code__icontains=search_query) |
             Q(status__icontains=search_query) |
             Q(total_amount__icontains=search_query)
         )
