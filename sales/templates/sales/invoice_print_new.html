@@ -211,7 +211,7 @@
                                 </small>
                             {% endif %}
                         </td>
-                        <td style="text-align: center;">{{ item.quantity }}</td>
+                        <td style="text-align: center;">{{ item.quantity|floatformat:"-2" }}</td>
                         <!-- Single final computed value right aligned -->
                         <td style="text-align: right;">
                             {% if show_base_currency_only %}{{ company_base_currency_symbol|default:"Rs." }} {{ item.price_base|floatformat:2 }}{% else %}{{ document_currency_symbol|default:"Rs." }} {{ item.price|floatformat:2 }}{% endif %}

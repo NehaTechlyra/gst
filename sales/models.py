@@ -471,7 +471,7 @@ class SalesInvoiceItem(models.Model):
     prd_taxgroup = models.CharField(max_length=255, null=True, blank=True)
     prd_disvalue = models.DecimalField(default=Decimal('0.00'), max_digits=12, decimal_places=2, blank=True, null=True)
     prd_distype = models.CharField(max_length=100, blank=True, null=True)
-    quantity = models.PositiveIntegerField()
+    quantity = models.DecimalField(max_digits=12, decimal_places=2)
     price = models.DecimalField(max_digits=18, decimal_places=6)
     o_price = models.DecimalField(max_digits=18, decimal_places=6, default=Decimal('0.000000'))  # Base currency price
     description = models.TextField(blank=True, null=True)

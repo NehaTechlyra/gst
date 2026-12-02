@@ -160,7 +160,7 @@
         <td class="text-center">{{ forloop.counter }}</td>
         <td>{{ item.product_name }}<br>{% if item.description %}<span class="muted">{{ item.description }}</span>{% endif %}</td>
         <td class="text-left">{% if item.hsn %}{{ item.hsn }}{% else %}-{% endif %}</td>
-        <td class="text-right nowrap">{{ item.quantity }}</td>
+        <td class="text-right nowrap">{{ item.quantity|floatformat:"-2" }}</td>
         <td class="text-right nowrap">{% if show_base_currency_only %}{{ company_base_currency_symbol|default:"Rs." }} {{ item.price_base|currency_amount:base_currency }}{% else %}{{ document_currency_symbol|default:"Rs." }} {{ item.price|currency_amount:document_currency }}{% endif %}</td>
         {% if company_tax_type|default:''|upper != 'NONE' %}
         {% if company_tax_type == 'GST' %}

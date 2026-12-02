@@ -730,7 +730,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <td style="font-weight:600;">{{ item.product_name }}</td>
             <td style="font-family:var(--font-mono);font-size:.8rem;color:var(--text-muted);">{% if item.hsn %}{{ item.hsn }}{% else %}—{% endif %}</td>
             <td style="color:var(--text-muted);font-size:.85rem;">{{ item.description|default:'—' }}</td>
-            <td>{{ item.quantity }}</td>
+            <td>{{ item.quantity|floatformat:"-2" }}</td>
             <td>
               {% if item.returned_qty and item.returned_qty > 0 %}
                 <span class="badge bg-warning text-dark">{{ item.returned_qty }} returned</span>

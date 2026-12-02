@@ -9617,7 +9617,7 @@ def invoice_detail(request, pk):
         items_info.append({
             'product_name': getattr(item.product, 'name', ''),
             'description': getattr(item, 'description', '') or getattr(item.product, 'sales_desc', ''),
-            'quantity': int(qty),
+            'quantity': qty,
             'price': price,
             'o_price': getattr(item, 'o_price', None),
             'base': base,
@@ -10495,7 +10495,7 @@ def build_invoice_context(pk, request=None):
         items_info.append({
             'product_name': getattr(item.product, 'name', ''),
             'description': getattr(item, 'description', '') or getattr(item.product, 'sales_desc', ''),
-            'quantity': int(qty),
+            'quantity': qty,
             'price': price,
             'price_base': price * fx_rate,
             'base': base,
@@ -11526,7 +11526,7 @@ def invoice_edit(request, pk):
                     
                     try:
                         product = Item.objects.get(pk=product_id)
-                        quantity = int(post_data.get(f'form-{index}-quantity', 0) or 0)
+                        quantity = Decimal(str(post_data.get(f'form-{index}-quantity', 0) or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                         price = Decimal(post_data.get(f'form-{index}-price', 0) or 0)
                         
                         if quantity > 0:
@@ -12469,7 +12469,7 @@ def invoice_duplicate(request, pk):
             item.product,
             invoice.customer,
             company,
-            quantity=int(item.quantity or 0),
+            quantity=item.quantity or 0,
             unit_price=per_unit,
             tax_override=tax_override,
             tax_inclusive=getattr(item.product, 'taxincld_slprice', False),

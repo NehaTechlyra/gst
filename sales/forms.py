@@ -552,7 +552,7 @@ class SalesInvoiceItemForm(forms.ModelForm):
 
         widgets = {
             'product': Select2Widget(attrs={'class': 'item_select','data-allow-clear': 'true',}),
-            'quantity': forms.NumberInput(attrs={'class': 'qty'}),
+            'quantity': forms.NumberInput(attrs={'class': 'qty', 'min': '0.01', 'step': '0.01'}),
             'prd_brcd': forms.TextInput(attrs={'class': 'desc'}),
             'hsn_code': forms.HiddenInput(),
             'prd_disvalue': forms.NumberInput(attrs={'class': 'item-discount','value': 0}),
