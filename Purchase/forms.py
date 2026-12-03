@@ -294,106 +294,31 @@ class VendorForm(forms.ModelForm):
             instance.save()
         return instance
 
-class VendorFormmodal(forms.ModelForm):
-    class Meta:
-        model = Vendor
-        exclude = ['created_by', 'updated_by','opening_balance','postal_code','is_active']
-        widgets = {
-            'country': CountrySelectWidget(attrs={'class': 'form-control select2'}),
-            'payment_terms': forms.Select(attrs={'class': 'form-control select2'}),
-        }
-    # vendorformmodal init 
+class VendorFormmodal(VendorForm):
+    """
+    Vendor form used by the "+ New Vendor" modal on the purchase pages
+    (Purchase Order, Bill, ...).
 
-    def __init__(self, *args, **kwargs):
-        company = kwargs.pop('company', None)
-        super().__init__(*args, **kwargs)
+    It reuses the Masters > Vendor form (VendorForm above) so the modal exposes
+    exactly the same fields, widgets, currency handling and validation
+    (GST treatment / GSTIN rules etc.) as the master creation page.
+    Only the type-based cleanup below is kept from the previous modal form.
+    """
 
-        if all(field in self.fields for field in ('country', 'state', 'city')):
-            configure_location_fields(self, 'country', 'state', 'city')
-        if all(field in self.fields for field in ('shipping_country', 'shipping_state', 'shipping_city')):
-            configure_location_fields(self, 'shipping_country', 'shipping_state', 'shipping_city', shipping=True)
-        
-        
-        vendor_type = self.data.get('vendor_type') or (self.instance.vendor_type if self.instance.pk else None)
-        # self.fields['phone'].required = True
-        # Make fields conditionally required based on vendor_type
-        if vendor_type == 'individual':
-            self.fields['first_name'].required = True
-            # self.fields['last_name'].required = True
-            self.fields['company_name'].required = False
-        elif vendor_type == 'company':
-            self.fields['company_name'].required = True
-            self.fields['first_name'].required = False
-            # self.fields['last_name'].required = False
-
-        #venforformmodal init continued - dynamic currency choices    
-            
-        # Populate currency choices for the modal and add the shared "new currency" action.
-        try:
-            company, company_db = _resolve_company_context(company)
-            choices = [('', 'Select currency')]
-            if company_db:
-                currency_qs = Currency.objects.using(company_db).filter(is_active=True).order_by('code')
-                if company:
-                    currency_qs = currency_qs.filter(company_id=company.pk)
-                cs = currency_qs
-                choices += [(c.code, c.code) for c in cs]
-            self.fields['currency'] = forms.ChoiceField(
-                choices=choices,
-                required=False,
-                widget=forms.Select(attrs={'class': 'form-control select2'})
-            )
-            if getattr(self, 'instance', None) and self.instance.pk and getattr(self.instance, 'currency', None):
-                self.initial['currency'] = (self.instance.currency or '').strip().upper()
-            _append_new_currency_choice(self.fields['currency'])
-        except Exception:
-            pass
-
-    def clean_currency(self):
-        currency = (self.cleaned_data.get('currency') or '').strip().upper()
-        if currency == NEW_CURRENCY_VALUE:
-            raise forms.ValidationError('Please add the new currency first.')
-        return currency
-
-    def save(self, commit=True):
-        instance = super().save(commit=False)
-        try:
-            cur = self.cleaned_data.get('currency')
-            if cur:
-                instance.currency = getattr(cur, 'code', str(cur))
-            else:
-                instance.currency = ''
-        except Exception:
-            pass
-        if commit:
-            instance.save()
-        return instance
-     #  VALIDATION LEVEL CONTROL added by neha on 20-2-26
-
+    #  VALIDATION LEVEL CONTROL (double protection along with save method)
     def clean(self):
         cleaned_data = super().clean()
         vendor_type = cleaned_data.get('vendor_type')
-        first_name = cleaned_data.get('first_name')
-        last_name = cleaned_data.get('last_name')
-        company_name = cleaned_data.get('company_name')
 
         if vendor_type == 'individual':
-            if not first_name:
-                self.add_error('first_name', 'First name is required for individual vendor.')
-
             # Remove company_name
             cleaned_data['company_name'] = ''
-
         elif vendor_type == 'company':
-            if not company_name:
-                self.add_error('company_name', 'Company name is required for company vendor.')
-
             # Remove individual fields
             cleaned_data['first_name'] = ''
             cleaned_data['last_name'] = ''
 
         return cleaned_data
-
 
     #  SAVE LEVEL SAFETY (DOUBLE PROTECTION)
     def save(self, commit=True):

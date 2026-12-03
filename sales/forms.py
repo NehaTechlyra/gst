@@ -3,6 +3,7 @@ from decimal import Decimal
 from .models import SalesQuotation, SalesQuotationItem, SalesPerson,SalesOrder,SalesOrderItem,SalesInvoice,SalesInvoiceItem,SalesDeliveryNote, SalesReturn, SalesReturnItem,PerformaInvoice,PerformaInvoiceItem,EWayBill,EWayBillCredential
 from Tax.models import TaxGroup,Tax
 from customer.models import Customer
+from customer.forms import CustomerForm as MasterCustomerForm
 from Items.models import Item,Uom_name,Uom
 from django.utils.html import format_html
 from django_countries.fields import CountryField
@@ -267,77 +268,32 @@ class SalesQuotationItemForm(forms.ModelForm):
         except Exception:
             return None
 
-# class CustomerForm(forms.ModelForm):
-#     class Meta:
-#         model = Customer
-#         exclude = ['created_by', 'updated_by']
 
-class CustomerForm(forms.ModelForm):
-    class Meta:
-        model = Customer
-        exclude = ['created_by', 'updated_by','opening_balance','postal_code','is_active']
-        widgets = {
-            'country': CountrySelectWidget(attrs={'class': 'form-control select2'}),
-        }
-    def __init__(self, *args, **kwargs):
-        company = kwargs.pop('company', None)
-        super().__init__(*args, **kwargs)
+class CustomerForm(MasterCustomerForm):
+    """
+    Customer form used by the "+ New Customer" modal on the sales pages
+    (Quotation, Order, Proforma Invoice, Invoice ...).
 
-        if all(field in self.fields for field in ('country', 'state', 'city')):
-            configure_location_fields(self, 'country', 'state', 'city')
-        if all(field in self.fields for field in ('shipping_country', 'shipping_state', 'shipping_city')):
-            configure_location_fields(self, 'shipping_country', 'shipping_state', 'shipping_city', shipping=True)
+    It reuses the Masters > Customer form (customer.forms.CustomerForm) so the
+    modal exposes exactly the same fields, widgets, currency handling and
+    validation (GST treatment / GSTIN rules etc.) as the master creation page.
+    Only the type-based cleanup below is kept from the previous modal form.
+    """
 
-
-        # Populate currency choices from company currencies
-        try:
-            choices = [('', 'Select currency')]
-            if company:
-                cs = Currency.objects.filter(company=company, is_active=True).order_by('code')
-                choices += [(c.code, c.code) for c in cs]
-            self.fields['currency'] = forms.ChoiceField(choices=choices, required=False, widget=forms.Select(attrs={'class': 'form-control select2'}))
-            if getattr(self, 'instance', None) and self.instance.pk and getattr(self.instance, 'currency', None):
-                self.initial['currency'] = (self.instance.currency or '').strip().upper()
-            _append_new_currency_choice(self.fields['currency'])
-        except Exception:
-            pass
-
-        customer_type = self.data.get('customer_type') or (self.instance.customer_type if self.instance.pk else None)
-        # self.fields['phone'].required = True
-        # Make fields conditionally required based on customer_type
-        if customer_type == 'individual':
-            self.fields['first_name'].required = True
-            # self.fields['last_name'].required = True
-            self.fields['company_name'].required = False
-        elif customer_type == 'company':
-            self.fields['company_name'].required = True
-            self.fields['first_name'].required = False
-            # self.fields['last_name'].required = False
-    #  VALIDATION LEVEL CONTROL added on 2024-06-20 by neha(double protection along with save method)
+    #  VALIDATION LEVEL CONTROL (double protection along with save method)
     def clean(self):
         cleaned_data = super().clean()
         customer_type = cleaned_data.get('customer_type')
-        first_name = cleaned_data.get('first_name')
-        last_name = cleaned_data.get('last_name')
-        company_name = cleaned_data.get('company_name')
 
         if customer_type == 'individual':
-            if not first_name:
-                self.add_error('first_name', 'First name is required for individual customer.')
-            
             # Remove company_name from cleaned data
             cleaned_data['company_name'] = ''
-
         elif customer_type == 'company':
-            if not company_name:
-                self.add_error('company_name', 'Company name is required for company customer.')
-            
             # Remove individual fields
             cleaned_data['first_name'] = ''
             cleaned_data['last_name'] = ''
 
         return cleaned_data
-
 
     # SAVE LEVEL SAFETY (DOUBLE PROTECTION)
     def save(self, commit=True):

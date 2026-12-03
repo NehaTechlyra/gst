@@ -1854,41 +1854,75 @@ def add_vendor(request):
                 pass
             vendor.save()
 
-            # If is_vendor checked, create vendor record
+            # Save contact persons (Contact Persons tab of the vendor modal)
+            from .models import ContactPerson as VendorContact
+            contact_names = request.POST.getlist('contact_name')
+            contact_emails = request.POST.getlist('contact_email')
+            contact_phones = request.POST.getlist('contact_phone')
+            for c_name, c_email, c_phone in zip(contact_names, contact_emails, contact_phones):
+                if c_name.strip() or c_email.strip() or c_phone.strip():
+                    VendorContact.objects.create(
+                        vendor=vendor,
+                        name=c_name.strip(),
+                        email=c_email.strip(),
+                        phone=c_phone.strip(),
+                    )
+
+            # If is_customer checked, create customer record (same data as the Masters > Vendor flow)
             if getattr(vendor, 'is_customer', False) and getattr(vendor, 'email', None):
                 try:
-                    from sales.models import Customer
+                    from customer.models import Customer, ContactPerson as CustomerContact
                     customer_exists = Customer.objects.filter(email=vendor.email).exists()
                     if not customer_exists:
-                        Customer.objects.create(
+                        customer = Customer.objects.create(
                             customer_code=getattr(vendor, 'vendor_code', ''),
-                            custoemer_type=getattr(vendor, 'vendor_type', ''),
+                            customer_type=getattr(vendor, 'vendor_type', ''),
                             first_name=vendor.first_name,
                             last_name=vendor.last_name,
                             company_name=getattr(vendor, 'company_name', ''),
                             email=vendor.email,
                             phone=vendor.phone,
                             mobile=getattr(vendor, 'mobile', ''),
+                            gst_number=getattr(vendor, 'tax_number', ''),
                             address_line_1=getattr(vendor, 'address_line_1', ''),
                             address_line_2=getattr(vendor, 'address_line_2', ''),
                             city=getattr(vendor, 'city', ''),
                             state=getattr(vendor, 'state', ''),
                             postal_code=getattr(vendor, 'postal_code', ''),
                             country=getattr(vendor, 'country', ''),
-                            gst_number=getattr(vendor, 'tax_number', ''),
+                            shipping_address_line_1=getattr(vendor, 'shipping_address_line_1', ''),
+                            shipping_address_line_2=getattr(vendor, 'shipping_address_line_2', ''),
+                            shipping_city=getattr(vendor, 'shipping_city', ''),
+                            shipping_state=getattr(vendor, 'shipping_state', ''),
+                            shipping_postal_code=getattr(vendor, 'shipping_postal_code', ''),
+                            shipping_country=getattr(vendor, 'shipping_country', ''),
+                            pan_number=getattr(vendor, 'pan_number', ''),
+                            tax_preference=getattr(vendor, 'tax_preference', ''),
+                            exemption_reason=getattr(vendor, 'exemption_reason', ''),
                             currency=getattr(vendor, 'currency', '') or 'INR',
+                            payment_terms=getattr(vendor, 'payment_terms', None),
+                            opening_balance=getattr(vendor, 'opening_balance', 0),
+                            gst_treatment=getattr(vendor, 'gst_treatment', None),
                             is_active=getattr(vendor, 'is_active', True),
                             is_vendor=True,
                             created_by=request.user,
                             updated_by=request.user,
                         )
+                        # Copy contact persons from vendor to customer
+                        for vc in VendorContact.objects.filter(vendor=vendor):
+                            CustomerContact.objects.create(
+                                customer=customer,
+                                name=vc.name,
+                                email=vc.email,
+                                phone=vc.phone,
+                            )
                     else:
                         customer = Customer.objects.filter(email=vendor.email).first()
                         if customer and getattr(vendor, 'currency', None) and customer.currency != vendor.currency:
                             customer.currency = vendor.currency
                             customer.save(update_fields=['currency'])
                 except Exception:
-                    logger.exception('Failed to create vendor record for vendor via AJAX')
+                    logger.exception('Failed to create customer record for vendor via AJAX')
 
             # display_name = f"{getattr(vendor, 'first_name', '')} {getattr(vendor, 'last_name', '')}".strip() or getattr(vendor, 'company_name', '') or vendor.email or str(vendor.id)
             if vendor.vendor_type == 'company':

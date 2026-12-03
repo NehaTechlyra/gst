@@ -1,199 +1,344 @@
-<!--updt by neha on 2-2-26-->
+{% load widget_tweaks static %}
+{# Full vendor form - same fields as Masters > Vendor > Add (Basic Details / Other Details / Address / Contact Persons). #}
 <style>
-    #vendor-form .form-control,
-    #vendor-form select.form-control {
-        {% comment %} width: 100% !important;
-        max-width: 100% !important; {% endcomment %}
+    #vendor-form .select2-container { width: 100% !important; display: block !important; }
+    #vendor-form .select2-container--default .select2-selection--single { height: calc(1.5em + .75rem + 2px); }
+    #vendor-form .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: calc(1.5em + .75rem); padding-left: 12px; }
+    #vendor-form .select2-container--default .select2-selection--single .select2-selection__arrow { height: calc(1.5em + .75rem); }
+    #vendor-form .required-asterisk { margin-left: 4px; color: #dc3545; }
+    #vendor-form .field-hidden { display: none !important; }
+    #vendor-form .nav-tabs .nav-link { position: relative; color: #495057; }
+    #vendor-form .nav-tabs .nav-link.active { color: #495057; background-color: #fff; border-color: #dee2e6 #dee2e6 #fff; border-bottom: 2px solid #0d6efd; }
+    #vendor-form .nav-tabs .nav-link.has-error::after {
+        content: '!'; position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; line-height: 16px;
+        font-size: 11px; font-weight: 700; text-align: center; border-radius: 50%; background: #dc3545; color: #fff;
     }
-    
-    #vendor-form .select2-container {
-        width: 100% !important;
-    }
+    #vendor-form .tab-content { border: 1px solid #dee2e6; border-top: none; padding: 1.25rem; background-color: #fff; }
+    #vendor-form.was-validated .form-control:valid,
+    #vendor-form.was-validated .form-select:valid { border-color: #ced4da; background-image: none; }
+    #vendor-form.was-validated .form-control:invalid,
+    #vendor-form .form-control.is-invalid { border-color: #dc3545; box-shadow: 0 0 0 .2rem rgba(220,53,69,.15); }
+    #vendor-form .select2-container--default .select2-selection--single.is-invalid { border-color: #dc3545; box-shadow: 0 0 0 .2rem rgba(220,53,69,.15); }
 </style>
-{% load widget_tweaks %}
-{% load static %}
+
 <div
     data-location-load-states-url="{% url 'load_states' %}"
     data-location-load-cities-url="{% url 'load_cities' %}"
-    data-location-load-cities-url="{% url 'load_cities' %}"
-
     hidden
 ></div>
 
 <form method="POST" action="/purchase/add_vendor/" novalidate id="vendor-form">
     {% csrf_token %}
-    <div class="row">
-        <!-- Customer Code -->
-        <div class="col-md-6 mb-3 field-wrapper" data-field-name="vendor_code">
-            <label for="{{ vendor_form.vendor_code.id_for_label }}" class="form-label">
-                {{ vendor_form.vendor_code.label }}
-                {% if vendor_form.vendor_code.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
-            </label>
-            {{ vendor_form.vendor_code|add_class:"form-control" }}
-            {% for error in vendor_form.vendor_code.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
-        </div>
+    {% for error in vendor_form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
 
-        <!-- Customer Type -->
+    <!-- Tabs navigation -->
+    <ul class="nav nav-tabs" id="vm-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="vm-basic-tab" data-bs-toggle="tab" data-bs-target="#vm-basic-details" type="button" role="tab">Basic Details</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="vm-other-tab" data-bs-toggle="tab" data-bs-target="#vm-other-details" type="button" role="tab">Other Details</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="vm-address-tab" data-bs-toggle="tab" data-bs-target="#vm-address-details" type="button" role="tab">Address</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="vm-contact-tab" data-bs-toggle="tab" data-bs-target="#vm-contact-persons" type="button" role="tab">Contact Persons</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+
+        <!-- Basic Details -->
+        <div class="tab-pane fade show active" id="vm-basic-details" role="tabpanel">
+            <div class="row">
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="vendor_type">
             <label for="{{ vendor_form.vendor_type.id_for_label }}" class="form-label">
                 {{ vendor_form.vendor_type.label }}
-                {% if vendor_form.vendor_type.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.vendor_type.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
             {{ vendor_form.vendor_type|add_class:"form-control" }}
-            {% for error in vendor_form.vendor_type.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {% for error in vendor_form.vendor_type.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
-    </div>
-    <div class="row">
-        <!-- First Name -->
-        <div class="col-md-6 mb-3 field-wrapper" data-field-name="first_name">
-            <label for="{{ vendor_form.first_name.id_for_label }}" class="form-label">
-                {{ vendor_form.first_name.label }}
-                {% comment %} {% if vendor_form.first_name.field.required %} {% endcomment %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% comment %} {% endif %} {% endcomment %}
-            </label>
-            {{ vendor_form.first_name|add_class:"form-control" }}
-            {% for error in vendor_form.first_name.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
-        </div>
-
-        <!-- Last Name -->
-        <div class="col-md-6 mb-3 field-wrapper" data-field-name="last_name">
-            <label for="{{ vendor_form.last_name.id_for_label }}" class="form-label">
-                {{ vendor_form.last_name.label }}
-                {% if vendor_form.last_name.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
-            </label>
-            {{ vendor_form.last_name|add_class:"form-control" }}
-            {% for error in vendor_form.last_name.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
-        </div>
-    </div>
-    <div class="row">
-        <!-- Company Name -->
-        <div class="col-md-6 mb-3 field-wrapper" data-field-name="company_name">
+        <div class="col-md-6 mb-3 field-wrapper company-field" data-field-name="company_name">
             <label for="{{ vendor_form.company_name.id_for_label }}" class="form-label">
                 {{ vendor_form.company_name.label }}
-                {% if vendor_form.company_name.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.company_name.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-            {{ vendor_form.company_name|add_class:"form-control" }}
-            {% for error in vendor_form.company_name.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {% if initial_name %}
+                <input type="text" name="company_name" id="{{ vendor_form.company_name.id_for_label }}" class="form-control name-trigger" value="{{ initial_name }}">
+            {% else %}
+                {{ vendor_form.company_name|add_class:"form-control name-trigger" }}
+            {% endif %}
+            {% for error in vendor_form.company_name.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
-
-        <!-- Email -->
+        <div class="col-md-6 mb-3 field-wrapper individual-field" data-field-name="first_name">
+            <label for="{{ vendor_form.first_name.id_for_label }}" class="form-label">
+                {{ vendor_form.first_name.label }}
+                {% if vendor_form.first_name.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {% if initial_name %}
+                <input type="text" name="first_name" id="{{ vendor_form.first_name.id_for_label }}" class="form-control name-trigger" value="{{ initial_name }}">
+            {% else %}
+                {{ vendor_form.first_name|add_class:"form-control name-trigger" }}
+            {% endif %}
+            {% for error in vendor_form.first_name.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper individual-field" data-field-name="last_name">
+            <label for="{{ vendor_form.last_name.id_for_label }}" class="form-label">
+                {{ vendor_form.last_name.label }}
+                {% if vendor_form.last_name.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.last_name|add_class:"form-control" }}
+            {% for error in vendor_form.last_name.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="vendor_code">
+            <label for="{{ vendor_form.vendor_code.id_for_label }}" class="form-label">
+                {{ vendor_form.vendor_code.label }}
+                {% if vendor_form.vendor_code.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.vendor_code|add_class:"form-control" }}
+            {% for error in vendor_form.vendor_code.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="email">
             <label for="{{ vendor_form.email.id_for_label }}" class="form-label">
                 {{ vendor_form.email.label }}
-                {% if vendor_form.email.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.email.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-            {{ vendor_form.email|add_class:"form-control" }}
-            {% for error in vendor_form.email.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {{ vendor_form.email|add_class:"form-control"|attr:"type:email"|attr:"title:Please enter a valid email address" }}
+            {% for error in vendor_form.email.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
-        <!-- Phone -->
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="phone">
             <label for="{{ vendor_form.phone.id_for_label }}" class="form-label">
                 {{ vendor_form.phone.label }}
-                {% if vendor_form.phone.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.phone.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-             {{ vendor_form.phone|add_class:"form-control"|attr:"type:tel"|attr:"pattern:[0-9]{10}"|attr:"maxlength:10"|attr:"title:Please enter a valid 10-digit phone number" }}
-            {% for error in vendor_form.phone.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {{ vendor_form.phone|add_class:"form-control"|attr:"type:tel"|attr:"pattern:[0-9]{10}"|attr:"maxlength:10"|attr:"title:Please enter a valid 10-digit phone number" }}
+            {% for error in vendor_form.phone.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
-    </div>
-    <div class="row">
-        
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="mobile">
+            <label for="{{ vendor_form.mobile.id_for_label }}" class="form-label">
+                {{ vendor_form.mobile.label }}
+                {% if vendor_form.mobile.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.mobile|add_class:"form-control"|attr:"type:tel"|attr:"pattern:[0-9]{10}"|attr:"maxlength:10"|attr:"title:Please enter a valid 10-digit phone number" }}
+            {% for error in vendor_form.mobile.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper d-flex align-items-center" data-field-name="is_customer">
+            {{ vendor_form.is_customer|add_class:"form-check-input" }}
+            <label for="{{ vendor_form.is_customer.id_for_label }}" class="form-check-label ms-2">{{ vendor_form.is_customer.label }}</label>
+            {% for error in vendor_form.is_customer.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+            </div>
+        </div>
 
-        <!-- Address Line 1 -->
+        <!-- Other Details -->
+        <div class="tab-pane fade" id="vm-other-details" role="tabpanel">
+            <div class="row">
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="gst_treatment">
+            <label for="{{ vendor_form.gst_treatment.id_for_label }}" class="form-label">
+                {{ vendor_form.gst_treatment.label }}
+                {% if vendor_form.gst_treatment.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.gst_treatment|add_class:"form-control select2" }}
+            {% for error in vendor_form.gst_treatment.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper gst-field field-hidden" data-field-name="tax_number">
+            <label for="{{ vendor_form.tax_number.id_for_label }}" class="form-label">
+                <span class="field-label-text">GST Number</span>
+                <span class="field-required-asterisk" style="display:none; color:#dc3545;">*</span>
+            </label>
+            {{ vendor_form.tax_number|add_class:"form-control"|attr:"pattern:[0-9A-Z]{15}"|attr:"maxlength:15"|attr:"title:Please enter a valid 15-character GST number"|attr:"style:text-transform:uppercase" }}
+            {% for error in vendor_form.tax_number.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="pan_number">
+            <label for="{{ vendor_form.pan_number.id_for_label }}" class="form-label">
+                {{ vendor_form.pan_number.label }}
+                {% if vendor_form.pan_number.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.pan_number|add_class:"form-control"|attr:"pattern:[0-9A-Z]{10}"|attr:"maxlength:10"|attr:"title:Please enter a valid 10-character PAN number"|attr:"style:text-transform:uppercase" }}
+            {% for error in vendor_form.pan_number.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="tax_preference">
+            <label for="{{ vendor_form.tax_preference.id_for_label }}" class="form-label">
+                {{ vendor_form.tax_preference.label }}
+                {% if vendor_form.tax_preference.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.tax_preference|add_class:"form-control" }}
+            {% for error in vendor_form.tax_preference.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper exemption-field field-hidden" data-field-name="exemption_reason">
+            <label for="{{ vendor_form.exemption_reason.id_for_label }}" class="form-label">
+                {{ vendor_form.exemption_reason.label }}
+                {% if vendor_form.exemption_reason.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.exemption_reason|add_class:"form-control" }}
+            {% for error in vendor_form.exemption_reason.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="currency">
+            <label for="{{ vendor_form.currency.id_for_label }}" class="form-label">
+                {{ vendor_form.currency.label }}
+                {% if vendor_form.currency.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.currency|add_class:"form-control select2" }}
+            {% for error in vendor_form.currency.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="payment_terms">
+            <label for="{{ vendor_form.payment_terms.id_for_label }}" class="form-label">
+                {{ vendor_form.payment_terms.label }}
+                {% if vendor_form.payment_terms.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.payment_terms|add_class:"form-control select2" }}
+            {% for error in vendor_form.payment_terms.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="opening_balance">
+            <label for="{{ vendor_form.opening_balance.id_for_label }}" class="form-label">
+                {{ vendor_form.opening_balance.label }}
+                {% if vendor_form.opening_balance.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.opening_balance|add_class:"form-control" }}
+            {% for error in vendor_form.opening_balance.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+            </div>
+        </div>
+
+        <!-- Address -->
+        <div class="tab-pane fade" id="vm-address-details" role="tabpanel">
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h6 class="mb-0"><i class="bi bi-house-door me-2"></i>Billing Address</h6>
+        </div>
+        <div class="card-body">
+            <div class="row">
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="address_line_1">
             <label for="{{ vendor_form.address_line_1.id_for_label }}" class="form-label">
                 {{ vendor_form.address_line_1.label }}
-                {% if vendor_form.address_line_1.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.address_line_1.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
             {{ vendor_form.address_line_1|add_class:"form-control" }}
-            {% for error in vendor_form.address_line_1.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {% for error in vendor_form.address_line_1.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="address_line_2">
+            <label for="{{ vendor_form.address_line_2.id_for_label }}" class="form-label">
+                {{ vendor_form.address_line_2.label }}
+                {% if vendor_form.address_line_2.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.address_line_2|add_class:"form-control" }}
+            {% for error in vendor_form.address_line_2.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="country">
             <label for="{{ vendor_form.country.id_for_label }}" class="form-label">
                 {{ vendor_form.country.label }}
-                {% if vendor_form.country.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.country.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-            {{ vendor_form.country|add_class:"form-control" }}
-            {% for error in vendor_form.country.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {{ vendor_form.country|add_class:"form-control select2" }}
+            {% for error in vendor_form.country.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
-    </div>
-    <div class="row">
-        
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="state">
             <label for="{{ vendor_form.state.id_for_label }}" class="form-label">
                 {{ vendor_form.state.label }}
-                {% if vendor_form.state.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.state.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-            {{ vendor_form.state|add_class:"form-control" }}
-            {% for error in vendor_form.state.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {{ vendor_form.state|add_class:"form-control select2 location-state-select" }}
+            {% for error in vendor_form.state.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
         </div>
         <div class="col-md-6 mb-3 field-wrapper" data-field-name="city">
             <label for="{{ vendor_form.city.id_for_label }}" class="form-label">
                 {{ vendor_form.city.label }}
-                {% if vendor_form.city.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+                {% if vendor_form.city.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-            {{ vendor_form.city|add_class:"form-control" }}
-            {% for error in vendor_form.city.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {{ vendor_form.city|add_class:"form-control select2 location-city-select" }}
+            {% for error in vendor_form.city.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="postal_code">
+            <label for="{{ vendor_form.postal_code.id_for_label }}" class="form-label">
+                {{ vendor_form.postal_code.label }}
+                {% if vendor_form.postal_code.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.postal_code|add_class:"form-control" }}
+            {% for error in vendor_form.postal_code.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+            </div>
         </div>
     </div>
-    <div class="row">
-        <!-- Currency -->
-        <div class="col-md-6 mb-3 field-wrapper" data-field-name="currency">
-            <label for="{{ vendor_form.currency.id_for_label }}" class="form-label">
-                {{ vendor_form.currency.label }}
-                {% if vendor_form.currency.field.required %}
-                    <span class="required-asterisk" style="color:#dc3545 !important;">*</span>
-                {% endif %}
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h6 class="mb-0"><i class="bi bi-truck me-2"></i>Shipping Address</h6>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="vm-same-as-billing" style="cursor: pointer;">
+                <label class="form-check-label" for="vm-same-as-billing" style="cursor: pointer;">Same as Billing Address</label>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row">
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="shipping_address_line_1">
+            <label for="{{ vendor_form.shipping_address_line_1.id_for_label }}" class="form-label">
+                {{ vendor_form.shipping_address_line_1.label }}
+                {% if vendor_form.shipping_address_line_1.field.required %}<span class="required-asterisk">*</span>{% endif %}
             </label>
-            {{ vendor_form.currency|add_class:"form-control" }}
-            {% for error in vendor_form.currency.errors %}
-                <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
+            {{ vendor_form.shipping_address_line_1|add_class:"form-control" }}
+            {% for error in vendor_form.shipping_address_line_1.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="shipping_address_line_2">
+            <label for="{{ vendor_form.shipping_address_line_2.id_for_label }}" class="form-label">
+                {{ vendor_form.shipping_address_line_2.label }}
+                {% if vendor_form.shipping_address_line_2.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.shipping_address_line_2|add_class:"form-control" }}
+            {% for error in vendor_form.shipping_address_line_2.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="shipping_country">
+            <label for="{{ vendor_form.shipping_country.id_for_label }}" class="form-label">
+                {{ vendor_form.shipping_country.label }}
+                {% if vendor_form.shipping_country.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.shipping_country|add_class:"form-control select2" }}
+            {% for error in vendor_form.shipping_country.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="shipping_state">
+            <label for="{{ vendor_form.shipping_state.id_for_label }}" class="form-label">
+                {{ vendor_form.shipping_state.label }}
+                {% if vendor_form.shipping_state.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.shipping_state|add_class:"form-control select2 location-state-select" }}
+            {% for error in vendor_form.shipping_state.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="shipping_city">
+            <label for="{{ vendor_form.shipping_city.id_for_label }}" class="form-label">
+                {{ vendor_form.shipping_city.label }}
+                {% if vendor_form.shipping_city.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.shipping_city|add_class:"form-control select2 location-city-select" }}
+            {% for error in vendor_form.shipping_city.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-6 mb-3 field-wrapper" data-field-name="shipping_postal_code">
+            <label for="{{ vendor_form.shipping_postal_code.id_for_label }}" class="form-label">
+                {{ vendor_form.shipping_postal_code.label }}
+                {% if vendor_form.shipping_postal_code.field.required %}<span class="required-asterisk">*</span>{% endif %}
+            </label>
+            {{ vendor_form.shipping_postal_code|add_class:"form-control" }}
+            {% for error in vendor_form.shipping_postal_code.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+            </div>
         </div>
     </div>
-    
+        </div>
+
+        <!-- Contact Persons -->
+        <div class="tab-pane fade" id="vm-contact-persons" role="tabpanel">
+            <div id="vm-contact-persons-container">
+                <div class="row contact-row mb-2">
+                    <div class="col-md-4"><input type="text" name="contact_name" class="form-control" placeholder="Name"></div>
+                    <div class="col-md-4"><input type="email" name="contact_email" class="form-control" placeholder="Email"></div>
+                    <div class="col-md-3"><input type="text" name="contact_phone" class="form-control" placeholder="Phone"></div>
+                    <div class="col-md-1"><button type="button" class="btn btn-danger btn-sm remove-contact">Delete</button></div>
+                </div>
+            </div>
+            <div class="mt-3">
+                <button type="button" id="vm-add-contact" class="btn btn-primary btn-sm">Add Contact Person</button>
+            </div>
+        </div>
+    </div>
 
     <div class="mt-3">
         <button type="submit" class="btn btn-primary">Save Vendor</button>
@@ -204,222 +349,276 @@
 <script src="{% static 'js/location_selects.js' %}"></script>
 
 <script>
-(function() {
-    console.log("Customer form script loaded");
-    
-    const vendorTypeField = document.querySelector('#vendor-form [name="vendor_type"]');
-    
-    function toggleFields() {
-        console.log("toggleFields is called");
-        const vendorType = vendorTypeField ? vendorTypeField.value : '';
-        console.log("Customer type:", vendorType);
-        
-        // Get field wrappers
-        const firstNameWrapper = document.querySelector('#vendor-form .field-wrapper[data-field-name="first_name"]');
-        const lastNameWrapper = document.querySelector('#vendor-form .field-wrapper[data-field-name="last_name"]');
-        const companyNameWrapper = document.querySelector('#vendor-form .field-wrapper[data-field-name="company_name"]');
-        
-        // Get inputs
-        const firstNameInput = document.querySelector('#vendor-form [name="first_name"]');
-        const lastNameInput = document.querySelector('#vendor-form [name="last_name"]');
-        const companyNameInput = document.querySelector('#vendor-form [name="company_name"]');
-        
-        if (vendorType === 'individual') {
-            console.log("Showing individual fields");
-            // Show individual fields
-            if (firstNameWrapper) firstNameWrapper.style.display = 'block';
-            if (lastNameWrapper) lastNameWrapper.style.display = 'block';
-            if (companyNameWrapper) companyNameWrapper.style.display = 'none';
-            
-            // Update required
-            if (firstNameInput) firstNameInput.required = true;
-            if (lastNameInput) lastNameInput.required = true;
-            if (companyNameInput) companyNameInput.required = false;
-            
-        } else if (vendorType === 'company') {
-            console.log("Showing company field");
-            // Show company field
-            if (firstNameWrapper) firstNameWrapper.style.display = 'none';
-            if (lastNameWrapper) lastNameWrapper.style.display = 'none';
-            if (companyNameWrapper) companyNameWrapper.style.display = 'block';
-            
-            // Update required
-            if (firstNameInput) {
-                firstNameInput.required = false;
+(function () {
+    var form = document.getElementById('vendor-form');
+    if (!form) return;
+    var $ = window.jQuery;
+
+    // The form now has four tabs, so give the host modal a wider dialog.
+    var dialog = form.closest('.modal-dialog');
+    if (dialog) dialog.classList.add('modal-lg');
+
+    function byName(name) { return form.querySelector('[name="' + name + '"]'); }
+    function all(sel) { return form.querySelectorAll(sel); }
+    function onChange(el, fn) {
+        if (!el) return;
+        if ($) { $(el).on('change select2:select select2:clear select2:unselect', fn); }
+        else { el.addEventListener('change', fn); }
+    }
+
+    /* ---------- Customer / vendor type: individual vs company ---------- */
+    function setRequired(input, on) {
+        if (!input) return;
+        if (on) { input.setAttribute('required', 'required'); } else { input.removeAttribute('required'); }
+        var label = form.querySelector('label[for="' + input.id + '"]');
+        if (!label) return;
+        var star = label.querySelector('.required-asterisk');
+        if (on && !star) {
+            star = document.createElement('span');
+            star.className = 'required-asterisk';
+            star.textContent = '*';
+            label.appendChild(star);
+        }
+        if (star) star.style.display = on ? 'inline' : 'none';
+    }
+    function showGroup(selector, on) {
+        all(selector).forEach(function (wrap) {
+            wrap.classList.toggle('field-hidden', !on);
+            wrap.style.display = on ? '' : 'none';
+            if (!on) {
+                wrap.querySelectorAll('input').forEach(function (i) { i.value = ''; i.removeAttribute('required'); });
             }
-            if (lastNameInput) {
-                lastNameInput.required = false;
-            }
-            if (companyNameInput) companyNameInput.required = true;
-            
+        });
+    }
+    function updateTypeFields() {
+        var sel = byName('vendor_type');
+        if (!sel) return;
+        var first = byName('first_name'), company = byName('company_name');
+        if (sel.value === 'individual') {
+            showGroup('.individual-field', true);
+            showGroup('.company-field', false);
+            setRequired(first, true);
+            setRequired(company, false);
+        } else if (sel.value === 'company') {
+            showGroup('.individual-field', false);
+            showGroup('.company-field', true);
+            setRequired(first, false);
+            setRequired(company, true);
         } else {
-            console.log("No vendor type - hiding all name fields");
-            // No vendor type selected - hide all name fields
-            if (firstNameWrapper) firstNameWrapper.style.display = 'none';
-            if (lastNameWrapper) lastNameWrapper.style.display = 'none';
-            if (companyNameWrapper) companyNameWrapper.style.display = 'none';
+            all('.individual-field, .company-field').forEach(function (w) { w.classList.remove('field-hidden'); w.style.display = ''; });
+            setRequired(first, false);
+            setRequired(company, false);
         }
     }
-    
-    // Run immediately since modal is already loaded
-    if (vendorTypeField) {
-        console.log("Customer type field found, setting up listener");
-        toggleFields();
-        
-        // Run when vendor_type changes
-        vendorTypeField.addEventListener('change', toggleFields);
-    } else {
-        console.log("Customer type field NOT found");
-    }
-})();
-</script>
 
-<style>
-    /* Highlight required fields with red border to match error styling */
-    #vendor-form .required-field-highlight {
-        border-color: #dc3545 !important;
-        box-shadow: none !important;
+    /* ---------- GST treatment -> GSTIN / UIN ---------- */
+    var GST_REQUIRED = [
+        'Registered Business - Regular', 'Registered Business - Composition', 'Special Economic Zone',
+        'Deemed Export', 'SEZ Developer', 'Tax Deductor', 'Input Service Distributor'
+    ];
+    function updateGstFields() {
+        var sel = byName('gst_treatment');
+        var wrap = form.querySelector('.gst-field');
+        var input = byName('tax_number');
+        if (!sel || !wrap || !input) return;
+        var opt = sel.options[sel.selectedIndex];
+        var needed = GST_REQUIRED.indexOf(opt ? opt.text.trim() : '') !== -1;
+        var label = wrap.querySelector('.field-label-text');
+        var star = wrap.querySelector('.field-required-asterisk');
+        if (needed) {
+            wrap.classList.remove('field-hidden');
+            wrap.style.display = '';
+            if (label) label.textContent = 'GSTIN / UIN';
+            if (star) star.style.display = 'inline';
+            input.setAttribute('required', 'required');
+        } else {
+            wrap.classList.add('field-hidden');
+            wrap.style.display = 'none';
+            if (star) star.style.display = 'none';
+            input.removeAttribute('required');
+            input.value = '';
+        }
     }
-    /* Select2 specific: highlight the selection box */
-    #vendor-form .select2-container.required-field-highlight .select2-selection--single {
-        border-color: #dc3545 !important;
-    }
-</style>
+    ['tax_number', 'pan_number'].forEach(function (n) {
+        var el = byName(n);
+        if (el) el.addEventListener('input', function () { this.value = this.value.toUpperCase().replace(/[^0-9A-Z]/g, ''); });
+    });
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // Add highlight class to all required controls inside the vendor form
-    const form = document.getElementById('vendor-form');
-    if (!form) return;
-    // 1) Mark native controls that have `required` attribute
-    const requiredControls = form.querySelectorAll('input[required], select[required], textarea[required]');
-    requiredControls.forEach(function (el) {
-        el.classList.add('required-field-highlight');
-        // mark Select2 container if present
-        try {
-            if (window.jQuery && window.jQuery.fn && window.jQuery.fn.select2) {
-                const $el = window.jQuery(el);
-                const $container = $el.next('.select2-container');
-                if ($container && $container.length) {
-                    $container.addClass('required-field-highlight');
-                    $container.find('.select2-selection--single').addClass('required-field-highlight');
-                }
+    /* ---------- Tax preference -> exemption reason ---------- */
+    function updateExemptionField() {
+        var sel = byName('tax_preference');
+        var wrap = form.querySelector('.exemption-field');
+        if (!sel || !wrap) return;
+        var on = sel.value === 'tax_exempt';
+        wrap.classList.toggle('field-hidden', !on);
+        wrap.style.display = on ? '' : 'none';
+        if (!on) {
+            var box = wrap.querySelector('textarea, input');
+            if (box) box.value = '';
+        }
+    }
+
+    onChange(byName('vendor_type'), updateTypeFields);
+    onChange(byName('gst_treatment'), updateGstFields);
+    onChange(byName('tax_preference'), updateExemptionField);
+    updateTypeFields();
+    updateGstFields();
+    updateExemptionField();
+
+    /* ---------- Shipping address: same as billing ---------- */
+    var sameBox = document.getElementById('vm-same-as-billing');
+    var pairs = [
+        ['address_line_1', 'shipping_address_line_1'], ['address_line_2', 'shipping_address_line_2'],
+        ['city', 'shipping_city'], ['state', 'shipping_state'],
+        ['postal_code', 'shipping_postal_code'], ['country', 'shipping_country']
+    ];
+    function copyField(src, dst) {
+        if (!src || !dst) return;
+        if (dst.tagName === 'SELECT') {
+            var v = src.value;
+            var exists = Array.prototype.some.call(dst.options, function (o) { return o.value === v; });
+            if (v && !exists) {
+                var so = src.options[src.selectedIndex];
+                var opt = new Option(so ? so.text : v, v, true, true);
+                if (so && so.getAttribute('data-location-id')) opt.setAttribute('data-location-id', so.getAttribute('data-location-id'));
+                dst.add(opt);
+            }
+            dst.value = v;
+            if ($ && $(dst).hasClass('select2-hidden-accessible')) $(dst).trigger('change');
+        } else {
+            dst.value = src.value;
+        }
+    }
+    function lockShipping(on) {
+        pairs.forEach(function (p) {
+            var dst = byName(p[1]);
+            if (!dst) return;
+            dst.readOnly = on;
+            dst.style.backgroundColor = on ? '#e9ecef' : '';
+            if (dst.tagName === 'SELECT') {
+                dst.disabled = on;
+                if (on) { dst.setAttribute('data-was-disabled', 'true'); } else { dst.removeAttribute('data-was-disabled'); }
+            }
+        });
+    }
+    if (sameBox) {
+        sameBox.addEventListener('change', function () {
+            if (this.checked) {
+                pairs.forEach(function (p) { copyField(byName(p[0]), byName(p[1])); });
+                lockShipping(true);
             } else {
-                const sib = el.parentElement && el.parentElement.querySelector('.select2-container');
-                if (sib) sib.classList.add('required-field-highlight');
+                lockShipping(false);
             }
-        } catch (e) {}
-    });
-
-    // 2) Some fields are not rendered with HTML `required` attribute. Detect required fields
-    //    by the rendered asterisk in labels and mark their inputs/selects.
-    form.querySelectorAll('.field-wrapper').forEach(function (wrapper) {
-        if (wrapper.querySelector('.required-asterisk')) {
-            const control = wrapper.querySelector('input, select, textarea');
-            if (control) {
-                                control.classList.add('required-field-highlight');
-                                // ensure browser validation recognizes these as required
-                                try {
-                                        if (!control.hasAttribute('required')) control.setAttribute('required', 'required');
-                                } catch (e) {}
-                try {
-                    if (window.jQuery && window.jQuery.fn && window.jQuery.fn.select2) {
-                        const $c = window.jQuery(control);
-                        const $cont = $c.next('.select2-container');
-                        if ($cont && $cont.length) {
-                            $cont.addClass('required-field-highlight');
-                            $cont.find('.select2-selection--single').addClass('required-field-highlight');
-                        }
-                    } else {
-                        const sib = control.parentElement && control.parentElement.querySelector('.select2-container');
-                        if (sib) sib.classList.add('required-field-highlight');
-                    }
-                } catch (e) {}
-            }
-        }
-    });
-});
-</script>
-
-<script>
-// Mark invalid native controls and Select2 containers with Bootstrap invalid styling
-document.addEventListener('DOMContentLoaded', function () {
-    const form = document.getElementById('vendor-form');
-    if (!form) return;
-
-    function markInvalids() {
-        // clear previous markers
-        form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
-
-        const invalids = form.querySelectorAll(':invalid');
-        invalids.forEach(function (el) {
-            try {
-                if (el.classList && el.classList.contains('select2-hidden-accessible')) {
-                    // mark select2 container
-                    const $el = window.jQuery ? window.jQuery(el) : null;
-                    if ($el && $el.next) {
-                        const $container = $el.next('.select2-container');
-                        if ($container && $container.length) {
-                            $container.addClass('is-invalid');
-                            $container.find('.select2-selection--single').addClass('is-invalid');
-                        }
-                    } else {
-                        const container = el.parentElement && el.parentElement.querySelector('.select2-container');
-                        if (container) container.classList.add('is-invalid');
-                    }
-                } else if (el.classList) {
-                    el.classList.add('is-invalid');
-                }
-            } catch (e) {}
+        });
+        pairs.forEach(function (p) {
+            var src = byName(p[0]);
+            onChange(src, function () { if (sameBox.checked) copyField(src, byName(p[1])); });
         });
     }
 
-    form.addEventListener('submit', function (e) {
-        setTimeout(function () {
-            if (!form.checkValidity()) {
-                markInvalids();
-            }
-        }, 10);
+    /* ---------- Contact persons ---------- */
+    form.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t) return;
+        if (t.id === 'vm-add-contact') {
+            var row = document.createElement('div');
+            row.className = 'row contact-row mb-2';
+            row.innerHTML =
+                '<div class="col-md-4"><input type="text" name="contact_name" class="form-control" placeholder="Name"></div>' +
+                '<div class="col-md-4"><input type="email" name="contact_email" class="form-control" placeholder="Email"></div>' +
+                '<div class="col-md-3"><input type="text" name="contact_phone" class="form-control" placeholder="Phone"></div>' +
+                '<div class="col-md-1"><button type="button" class="btn btn-danger btn-sm remove-contact">Delete</button></div>';
+            document.getElementById('vm-contact-persons-container').appendChild(row);
+        } else if (t.classList && t.classList.contains('remove-contact')) {
+            var r = t.closest('.contact-row');
+            if (r) r.remove();
+        }
     });
 
-    // Remove invalid marker when user corrects the field
-    form.addEventListener('input', function (e) {
-        const t = e.target;
-        if (!t) return;
-        if (t.classList && t.classList.contains('is-invalid') && t.checkValidity()) t.classList.remove('is-invalid');
-        if (t.tagName === 'SELECT' && t.classList.contains('select2-hidden-accessible')) {
-            try {
-                const $t = window.jQuery ? window.jQuery(t) : null;
-                if ($t && $t.next) {
-                    const $container = $t.next('.select2-container');
-                    if ($container && $container.length) {
-                        $container.removeClass('is-invalid');
-                        $container.find('.select2-selection--single').removeClass('is-invalid');
-                    }
-                } else {
-                    const container = t.parentElement && t.parentElement.querySelector('.select2-container');
-                    if (container) container.classList.remove('is-invalid');
-                }
-            } catch (e) {}
-        }
-    }, true);
+    /* ---------- Auto-generate the vendor code from the name ---------- */
+    var codeField = byName('vendor_code');
+    var genTimer = null;
+    function generateCode() {
+        var names = [];
+        all('.name-trigger').forEach(function (f) { if (f.value.trim()) names.push(f.value.trim()); });
+        if (!names.length || !codeField) return;
+        var csrf = form.querySelector('[name=csrfmiddlewaretoken]');
+        codeField.value = 'Generating...';
+        codeField.disabled = true;
+        fetch("{% url 'generate_vendor_code' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRFToken': csrf ? csrf.value : ''
+            },
+            body: 'name=' + encodeURIComponent(names.join(' ').substring(0, 20))
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) { codeField.value = (data && data.success) ? data.code : ''; codeField.disabled = false; })
+        .catch(function () { codeField.value = ''; codeField.disabled = false; });
+    }
+    all('.name-trigger').forEach(function (f) {
+        f.addEventListener('input', function () {
+            clearTimeout(genTimer);
+            genTimer = setTimeout(generateCode, 500);
+        });
+    });
 
-    form.addEventListener('change', function (e) {
-        const t = e.target;
-        if (!t) return;
-        if (t.classList && t.classList.contains('is-invalid') && t.checkValidity()) t.classList.remove('is-invalid');
-        if (t.tagName === 'SELECT') {
-            try {
-                const $t = window.jQuery ? window.jQuery(t) : null;
-                if ($t && $t.next) {
-                    const $container = $t.next('.select2-container');
-                    if ($container && $container.length) {
-                        $container.removeClass('is-invalid');
-                        $container.find('.select2-selection--single').removeClass('is-invalid');
-                    }
-                }
-            } catch (e) {}
+    /* ---------- Tabs: jump to / flag the tabs that contain errors ---------- */
+    function tabButtonFor(pane) { return form.querySelector('[data-bs-target="#' + pane.id + '"]'); }
+    function showTab(pane) {
+        var btn = tabButtonFor(pane);
+        if (btn && window.bootstrap && bootstrap.Tab) bootstrap.Tab.getOrCreateInstance(btn).show();
+    }
+    function markTabs(useNativeInvalid) {
+        all('.nav-link').forEach(function (b) { b.classList.remove('has-error'); });
+        var firstBad = null;
+        all('.tab-pane').forEach(function (pane) {
+            var bad = pane.querySelector('.text-danger.small') || (useNativeInvalid && pane.querySelector(':invalid'));
+            if (bad) {
+                var btn = tabButtonFor(pane);
+                if (btn) btn.classList.add('has-error');
+                if (!firstBad) firstBad = pane;
+            }
+        });
+        return firstBad;
+    }
+    // Server-side errors are injected next to the fields by the host page's script
+    // after a failed save; open the first tab that has one.
+    if (window.MutationObserver) {
+        new MutationObserver(function () {
+            var firstBad = markTabs(false);
+            var active = form.querySelector('.tab-pane.active');
+            if (firstBad && active && !active.querySelector('.text-danger.small')) showTab(firstBad);
+        }).observe(form, { childList: true, subtree: true });
+    }
+
+    /* ---------- Submit: client-side validation across tabs ---------- */
+    form.addEventListener('submit', function (e) {
+        if (codeField) codeField.disabled = false;
+        all('[data-was-disabled]').forEach(function (el) { el.disabled = false; });
+
+        if (!form.checkValidity()) {
+            // Stop the host page's AJAX handler from sending an invalid form.
+            e.preventDefault();
+            e.stopPropagation();
+            form.classList.add('was-validated');
+            var bad = form.querySelector(':invalid');
+            var pane = bad && bad.closest('.tab-pane');
+            markTabs(true);
+            if (pane) showTab(pane);
+            if (bad) {
+                setTimeout(function () {
+                    try { bad.scrollIntoView({ behavior: 'smooth', block: 'center' }); bad.focus(); } catch (err) { }
+                }, 150);
+            }
+            all('select').forEach(function (s) {
+                if (!(s.classList.contains('select2-hidden-accessible') && $)) return;
+                var sel = $(s).next('.select2-container').find('.select2-selection');
+                sel.toggleClass('is-invalid', !s.checkValidity());
+            });
         }
-    }, true);
-});
+    });
+})();
 </script>
