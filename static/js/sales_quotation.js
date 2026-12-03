@@ -1967,6 +1967,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function allowDecimalQtys(scope) {
     (scope || document).querySelectorAll('input.qty').forEach(function (el) {
       try {
+        if (el.getAttribute('data-whole') === '1') return; // whole-number units keep step=1
         el.setAttribute('min', '0.01');
         el.setAttribute('step', '0.01');
       } catch (e) { /* ignore */ }
@@ -2769,6 +2770,12 @@ $(document).ready(function () {
     }
 
     $row.find('.qty').val(1);
+    // Countable units (e.g. Nos) accept whole numbers only; measurable units (e.g. Kg) accept decimals
+    if (data.allow_decimal === false) {
+      $row.find('.qty').attr({ min: '1', step: '1', 'data-whole': '1' });
+    } else {
+      $row.find('.qty').attr({ min: '0.01', step: '0.01' }).removeAttr('data-whole');
+    }
 
     // Store tax_pref as data attribute on the row
     $row.data('tax-pref', data.tax_pref || '');
@@ -2895,6 +2902,7 @@ function normalizeSalesItemForSelect(rawItem) {
     tax_name: rawItem.tax_name,
     tax_rate: rawItem.tax_rate,
     tax_pref: rawItem.tax_pref,
+    allow_decimal: rawItem.allow_decimal,
     barcode: rawItem.barcode,
     b_id: barcodeId
   };

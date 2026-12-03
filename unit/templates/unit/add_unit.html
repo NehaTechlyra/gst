@@ -24,7 +24,7 @@
                 {% for field in form %}
                     <div class="col-md-4 mb-3">
                         
-                         {% if field.name == "is_active" %}
+                         {% if field.name == "is_active" or field.name == "allow_decimal" %}
                             {{ field }}
                             <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
                          {% else %}

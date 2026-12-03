@@ -295,6 +295,24 @@ class Item(LocationScopedModel):
         return "N/A"
 
     @property
+    def allows_decimal_qty(self):
+        """True if this item's unit allows fractional quantities (e.g. Kg), False for
+        countable units (e.g. Nos). Items whose unit cannot be resolved are not restricted."""
+        raw = str(self.unit or '').strip()
+        if not raw:
+            return True
+        try:
+            from unit.models import Unit
+            uom = None
+            if raw.isdigit():
+                uom = Unit.objects.filter(id=int(raw)).first()
+            if uom is None:
+                uom = Unit.objects.filter(unit_name__iexact=raw).first()
+        except Exception:
+            return True
+        return True if uom is None else bool(uom.allow_decimal)
+
+    @property
     def barcode(self):
         return self.main_barcode.barcode if self.main_barcode else ''
     @property

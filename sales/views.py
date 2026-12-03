@@ -1127,6 +1127,7 @@ def get_item_sales(request):
                 total_tax_rate = tax_group.taxes.aggregate(total=Sum("rate"))["total"] or Decimal("0.00")
                 selected_tax_token = _build_selected_tax_token(tax_group=tax_group)
                 tax_name = tax_group.group_name or ""
+        allow_decimal = h.allows_decimal_qty
         unit_name = ""
         if h.unit:
             try:
@@ -1193,6 +1194,7 @@ def get_item_sales(request):
                 "tax_name": tax_name,
                 "tax_rate": float(total_tax_rate),
                 "tax_pref":h.tax_pref,
+                "allow_decimal": allow_decimal,
             })
 
         # Add matched UOMs
@@ -1221,6 +1223,7 @@ def get_item_sales(request):
                 "tax_name": tax_name,
                 "tax_rate": float(total_tax_rate),
                 "tax_pref":h.tax_pref,
+                "allow_decimal": allow_decimal,
 
 
 
@@ -6667,6 +6670,28 @@ def order_add(request):
         'sales_rounding_increment': getattr(resolved_company, 'sales_rounding_increment', 0),
     })
 
+def _whole_unit_quantity_error(pairs):
+    """pairs: iterable of (product_id, quantity). Returns an error message if a
+    product whose unit does not allow decimals (e.g. Nos) has a fractional quantity."""
+    for product_id, raw_qty in pairs:
+        try:
+            qty = Decimal(str(raw_qty).strip() or '0')
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+        if qty == qty.to_integral_value():
+            continue
+        try:
+            item = Item.objects.filter(pk=str(product_id).split('_', 1)[0]).first()
+        except (ValueError, TypeError):
+            item = None
+        if item is not None and not item.allows_decimal_qty:
+            return (
+                f"'{item.name}' is sold in '{item.unit_name}', which does not allow decimal "
+                f"quantities. Please enter a whole number (you entered {qty.normalize():f})."
+            )
+    return None
+
+
 def _extract_line_items(post_data, prd_brcd_map):
     rows = []
 
@@ -10810,6 +10835,15 @@ def save_salesinvoice(request):
         company_is_india = _is_indian_company_country(company_country)
         post_data = _normalize_item_tax_tokens(post_data, company_is_india)
 
+        _qty_error = _whole_unit_quantity_error(
+            (r['product_id'], r['quantity']) for r in _extract_line_items(post_data, prd_brcd_map)
+        )
+        if _qty_error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'success': False, 'error': _qty_error}, status=400)
+            messages.error(request, _qty_error)
+            return redirect_with_company('sales_inv_list')
+
         raw_total = request.POST.get('unroundedGrandTotal') or request.POST.get('grandTotal')
         try:
             total_amount = (
@@ -11435,6 +11469,19 @@ def invoice_edit(request, pk):
             messages.error(request, "Invoice Date is required.")
             return redirect_with_company('sales_inv_list')
         
+        _edit_pairs = []
+        _i = 0
+        while f'form-{_i}-product' in post_data:
+            if (post_data.get(f'form-{_i}-product') or '').strip():
+                _edit_pairs.append((post_data.get(f'form-{_i}-product'), post_data.get(f'form-{_i}-quantity', 0)))
+            _i += 1
+        _qty_error = _whole_unit_quantity_error(_edit_pairs)
+        if _qty_error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'success': False, 'error': _qty_error}, status=400)
+            messages.error(request, _qty_error)
+            return redirect_with_company('sales_inv_list')
+
         try:
             from django.db import transaction
             credit_limit_error = build_customer_credit_limit_message(invoice.customer, total_amount, exclude_invoice=invoice)

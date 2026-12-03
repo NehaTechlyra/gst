@@ -566,6 +566,9 @@ class SalesInvoiceItemForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Set initial/default values here
         self.fields['quantity'].initial = 1
+        _prod = getattr(self.instance, 'product', None) if getattr(self.instance, 'product_id', None) else None
+        if _prod is not None and not _prod.allows_decimal_qty:
+            self.fields['quantity'].widget.attrs.update({'min': '1', 'step': '1', 'data-whole': '1'})
         self.fields['price'].initial = 0
         self.fields['prd_disvalue'].initial = 0
         if self.instance:
